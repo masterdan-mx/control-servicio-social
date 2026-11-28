@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registro Móvil - Servicio Social</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            crema: '#F7F4EB', carbon: '#18181B',
+            pastelYellow: '#FEF08A', pastelPink: '#FBCFE8',
+            pastelGreen: '#BBF7D0', pastelPurple: '#DDD6FE',
+          },
+          fontFamily: { geist: ['Geist', 'sans-serif'], serifTitle: ['Libre Caslon Text', 'serif'] }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes overtimePulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(239,68,68,0.5); }
+      50% { box-shadow: 0 0 40px rgba(239,68,68,0.9); }
+    }
+    .overtime-glow { animation: overtimePulse 1.5s infinite ease-in-out; }
+    @keyframes successGlow {
+      0%, 100% { box-shadow: 0 0 20px rgba(34,197,94,0.4); }
+      50% { box-shadow: 0 0 40px rgba(34,197,94,0.8); }
+    }
+    .success-glow { animation: successGlow 2s infinite ease-in-out; }
+  </style>
+</head>
+<body class="bg-crema text-carbon font-geist min-h-screen p-4 flex flex-col justify-between">
+
+  <main class="max-w-md mx-auto w-full my-auto space-y-4">
+    <!-- Header -->
+    <div class="bg-white rounded-3xl p-6 border border-carbon/10 shadow-lg text-center">
+      <div class="w-12 h-12 bg-pastelYellow rounded-2xl flex items-center justify-center mx-auto mb-3 border border-yellow-300">
+        <span class="material-symbols-outlined text-carbon text-2xl">badge</span>
+      </div>
+      <h1 class="font-serifTitle text-2xl font-bold tracking-tight">Registro de Asistencia</h1>
+      <p class="text-xs text-carbon/60 mt-1">Servicio Social • Auto-registro Inteligente</p>
+    </div>
+
+    <!-- Banner Activar Notificaciones -->
+    <div id="notifBanner" class="hidden bg-emerald-50 border border-emerald-300 p-3 rounded-2xl flex items-center justify-between gap-2 text-xs text-emerald-950 shadow-sm">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-emerald-700">notifications_active</span>
+        <span class="font-semibold">Activa las notificaciones en tu celular</span>
+      </div>
+      <button onclick="requestNotifPermission()" class="px-3 py-1 bg-emerald-600 text-white font-bold rounded-xl shrink-0 shadow-xs hover:bg-emerald-700 transition">
+        Activar
+      </button>
+    </div>
+
+    <!-- Alert Box -->
+    <div id="alertBox" class="hidden p-4 rounded-2xl border text-sm flex items-start gap-3">
+      <span id="alertIcon" class="material-symbols-outlined shrink-0 text-xl">info</span>
+      <div id="alertText"></div>
+    </div>
+
+    <!-- Form -->
+    <div id="formCard" class="bg-white rounded-3xl p-6 border border-carbon/10 shadow-lg">
+      <form id="scanForm" onsubmit="handleRegistration(event)">
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-carbon/70 mb-1">CÓDIGO QR / TOKEN ACTIVO</label>
+          <div class="relative">
+            <input type="text" id="tokenInput" required readonly
+              class="w-full px-4 py-3 bg-crema border border-carbon/10 rounded-xl font-mono text-sm font-bold text-carbon focus:outline-none">
+            <span class="absolute right-3 top-3 material-symbols-outlined text-carbon/40 text-lg">qr_code</span>
+          </div>
+          <p class="text-[10px] text-carbon/50 mt-1">Token escaneado automáticamente con caducidad de 30s.</p>
+        </div>
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-carbon/70 mb-1">NOMBRE COMPLETO ALUMNO</label>
+          <input type="text" id="fullNameInput" placeholder="Ej: Carlos Mendoza" required
+            class="w-full px-4 py-3 bg-white border border-carbon/20 rounded-xl text-sm font-medium focus:ring-2 focus:ring-carbon focus:outline-none">
+        </div>
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-carbon/70 mb-1">MATRÍCULA / NÚMERO DE CUENTA</label>
+          <input type="text" id="enrollmentInput" placeholder="Ej: 18292920"
+            class="w-full px-4 py-3 bg-white border border-carbon/20 rounded-xl text-sm font-medium focus:ring-2 focus:ring-carbon focus:outline-none">
+        </div>
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-carbon/70 mb-1">DURACIÓN DEL TURNO DE HOY</label>
+          <div class="relative">
+            <select id="requestedHoursInput" onchange="updateShiftButtonText()"
+              class="w-full px-4 py-3 bg-white border border-carbon/20 rounded-xl text-sm font-bold text-carbon focus:ring-2 focus:ring-carbon focus:outline-none appearance-none">
+              <option value="1">1 Hora</option>
+              <option value="2">2 Horas</option>
+              <option value="3">3 Horas</option>
+              <option value="4" selected>4 Horas (Turno Estándar)</option>
+              <option value="5">5 Horas (+1h Extra)</option>
+              <option value="6">6 Horas (+2h Extra)</option>
+              <option value="7">7 Horas (+3h Extra)</option>
+              <option value="8">8 Horas (+4h Jornada Máx)</option>
+            </select>
+            <span class="absolute right-3 top-3.5 material-symbols-outlined text-carbon/50 pointer-events-none text-lg">schedule</span>
+          </div>
+          <p id="shiftNoticeText" class="text-[10px] text-carbon/50 mt-1">💡 Si seleccionas más o menos de 4 horas, se notificará a los administradores para su aprobación.</p>
+        </div>
+        <button type="submit" id="submitBtn"
+          class="w-full py-3.5 bg-carbon text-white rounded-xl font-semibold text-sm shadow-md hover:bg-carbon/90 active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-lg">check_circle</span>
+          <span id="submitBtnText">Confirmar Entrada (Turno 4 Horas)</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- Active Shift Card -->
+    <div id="activeShiftCard" class="hidden bg-white rounded-3xl p-6 border border-carbon/10 shadow-lg text-center">
+      <div class="w-14 h-14 bg-pastelGreen rounded-2xl flex items-center justify-center mx-auto mb-3 border border-emerald-300">
+        <span class="material-symbols-outlined text-emerald-800 text-3xl">timer</span>
+      </div>
+      <h2 class="font-serifTitle text-xl font-bold text-carbon">¡Turno Diario en Progreso!</h2>
+      <p id="studentWelcomeName" class="text-sm font-semibold text-carbon/80 mt-1"></p>
+      <div class="my-5 p-4 bg-crema rounded-2xl border border-carbon/10">
+        <span class="text-xs text-carbon/60 font-semibold block mb-1">TIEMPO RESTANTE HOY</span>
+        <span id="shiftTimer" class="font-mono text-3xl font-bold text-carbon">04:00:00</span>
+        <div class="w-full bg-carbon/10 rounded-full h-1.5 mt-3 overflow-hidden">
+          <div id="shiftProgress" class="bg-carbon h-full transition-all ease-linear" style="width:100%"></div>
+        </div>
+      </div>
+      <div class="flex justify-between items-center text-xs bg-pastelPurple/40 p-3 rounded-xl border border-purple-200">
+        <span class="font-medium text-carbon/70">Meta Global de Horas:</span>
+        <span id="studentGoalText" class="font-bold text-carbon">0 / 480 Horas</span>
+      </div>
+
+      <!-- Botón Pausar Turno -->
+      <div class="mt-4 pt-3 border-t border-carbon/10 space-y-2">
+        <button type="button" id="pauseBtn" onclick="handlePauseShift()"
+          class="w-full py-3 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs">
+          <span class="material-symbols-outlined text-base">pause_circle</span>
+          <span id="pauseBtnLabel">Pausar Turno (Comida / Clase)</span>
+        </button>
+        <p id="pauseCountHint" class="text-[10px] text-carbon/50">Máximo 2 pausas por día. Al regresar, escanea el QR para continuar.</p>
+      </div>
+
+      <button onclick="window.location.reload()" class="mt-2 w-full py-2.5 bg-crema border border-carbon/20 text-carbon rounded-xl text-xs font-bold hover:bg-carbon/5 transition">
+        Realizar otro registro
+      </button>
+    </div>
+
+    <!-- PAUSED Card: Cuando el alumno pone pausa -->
+    <div id="pausedShiftCard" class="hidden bg-stone-100 rounded-3xl p-6 border-2 border-stone-300 shadow-xl text-center space-y-4">
+      <div class="w-16 h-16 bg-stone-200 rounded-2xl flex items-center justify-center mx-auto border border-stone-300 text-stone-700">
+        <span class="material-symbols-outlined text-4xl">pause</span>
+      </div>
+      <div>
+        <span class="px-3 py-1 rounded-full bg-amber-200 text-amber-900 text-[11px] font-bold border border-amber-300">
+          ⏸️ TURNO EN PAUSA
+        </span>
+        <h2 id="pausedStudentName" class="font-serifTitle text-xl font-bold text-stone-900 mt-2">Alumno</h2>
+        <p class="text-xs text-stone-600 mt-1">El reloj está detenido. Tus minutos no se perderán.</p>
+      </div>
+
+      <div class="p-4 bg-white rounded-2xl border border-stone-200 space-y-2 text-left">
+        <div class="flex items-center gap-2 text-xs font-bold text-stone-800">
+          <span class="material-symbols-outlined text-base text-emerald-600">person_raised_hand</span>
+          <span>¿Cómo reanudar tu turno?</span>
+        </div>
+        <p class="text-[11px] text-stone-600 leading-relaxed">
+          Cuando regreses, avísale al <strong>administrador o personal del laboratorio</strong> para que reanuden tu turno desde el panel de control. Tu tiempo continuará exactamente donde se quedó.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between text-xs bg-stone-200/70 p-3 rounded-xl border border-stone-300">
+        <span class="text-stone-700 font-semibold">Pausas usadas hoy:</span>
+        <span id="pausedCountText" class="font-mono font-bold text-stone-900">1 / 2</span>
+      </div>
+    </div>
+
+
+    <!-- GOAL REACHED Card: Notificación al alumno cuando cumple 4h -->
+    <div id="goalReachedCard" class="hidden bg-emerald-50 rounded-3xl p-6 border-2 border-emerald-400 shadow-2xl text-center success-glow">
+      <div class="w-16 h-16 bg-emerald-200 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-emerald-400">
+        <span class="material-symbols-outlined text-emerald-800 text-4xl">verified</span>
+      </div>
+      <h2 class="font-serifTitle text-2xl font-bold text-emerald-950">🎉 ¡Ya terminaste tus horas de hoy!</h2>
+      <p id="goalReachedName" class="text-sm font-semibold text-emerald-800 mt-1"></p>
+      <div class="my-4 p-4 bg-emerald-100/90 rounded-2xl border border-emerald-300 space-y-2">
+        <p class="text-xs font-bold text-emerald-800 uppercase tracking-wider">Turno de 4 horas completado ✅</p>
+        <p class="text-sm text-emerald-950 font-medium">¡Felicidades! Has cumplido exitosamente con la jornada de hoy. Tus horas han sido acreditadas a tu historial de Servicio Social.</p>
+      </div>
+      <div class="mt-3 px-4 py-2.5 bg-emerald-200 rounded-xl text-xs text-emerald-950 font-bold flex items-center justify-center gap-1.5">
+        <span class="material-symbols-outlined text-base">check_circle</span> Horas registradas correctamente
+      </div>
+    </div>
+
+    <!-- OVERTIME Card: Notificación al alumno -->
+    <div id="overtimeCard" class="hidden bg-red-50 rounded-3xl p-6 border-2 border-red-300 shadow-2xl text-center overtime-glow">
+      <div class="w-14 h-14 bg-red-200 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-red-400">
+        <span class="material-symbols-outlined text-red-700 text-3xl">alarm_off</span>
+      </div>
+      <h2 class="font-serifTitle text-xl font-bold text-red-800">⚠️ Tiempo Excedido</h2>
+      <p id="overtimeName" class="text-sm font-semibold text-red-700 mt-1"></p>
+      <div class="my-4 p-4 bg-red-100 rounded-2xl border border-red-200">
+        <p class="text-xs font-bold text-red-700 uppercase mb-2">Tu turno de 4 horas ha concluido</p>
+        <p class="text-sm text-red-800 font-medium">Olvidaste terminar tu sesión. El administrador revisará tu registro y decidirá si se aprueba tiempo adicional o se corta el turno.</p>
+      </div>
+      <div class="px-4 py-2 bg-red-200 rounded-xl text-xs text-red-900 font-semibold">
+        🔔 Espera la resolución del administrador
+      </div>
+    </div>
+
+    <!-- Modal Confirmación Alumno Nuevo -->
+    <div id="firstTimeModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-sm w-full border border-carbon/10 shadow-2xl text-center space-y-4">
+        <div class="w-14 h-14 bg-pastelYellow rounded-2xl flex items-center justify-center mx-auto border border-yellow-300">
+          <span class="material-symbols-outlined text-carbon text-3xl">person_search</span>
+        </div>
+        <h3 class="font-serifTitle text-xl font-bold text-carbon">¿Es tu primera vez?</h3>
+        <p class="text-xs text-carbon/70 leading-relaxed">
+          No encontramos un alumno registrado con el nombre: <strong id="firstTimeName" class="text-carbon"></strong>.
+        </p>
+        <p class="text-xs text-carbon/60 bg-crema p-3 rounded-xl border border-carbon/10">
+          Si es tu primer registro, presiona <strong>"Sí, darme de alta"</strong>. Si ya estabas registrado, presiona <strong>"No, verificar mis datos"</strong> para corregir algún error ortográfico.
+        </p>
+        <div class="space-y-2 pt-2">
+          <button onclick="confirmFirstTimeRegistration()" class="w-full py-3 bg-carbon text-white rounded-xl text-xs font-bold shadow-md hover:bg-carbon/90 transition flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-base">how_to_reg</span>
+            Sí, darme de alta como nuevo
+          </button>
+          <button onclick="closeFirstTimeModal()" class="w-full py-2.5 bg-crema border border-carbon/20 text-carbon rounded-xl text-xs font-bold hover:bg-carbon/5 transition">
+            No, verificar mis datos
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Celebración de Hitos (50%, 75%, 100%) -->
+    <div id="milestoneModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-sm w-full border-2 border-amber-300 shadow-2xl text-center space-y-4">
+        <div class="w-16 h-16 bg-amber-100 rounded-2xl flex items-center justify-center mx-auto border border-amber-300">
+          <span class="material-symbols-outlined text-amber-600 text-4xl">workspace_premium</span>
+        </div>
+        <h3 class="font-serifTitle text-2xl font-bold text-carbon">🎉 ¡Felicidades!</h3>
+        <p class="text-sm font-semibold text-carbon/80">
+          Has alcanzado el <span id="milestonePct" class="text-amber-600 font-bold text-lg">50%</span> de tu meta de Servicio Social.
+        </p>
+        <p class="text-xs text-carbon/60 bg-crema p-3 rounded-xl border border-carbon/10">
+          ¡Sigue con ese excelente desempeño! Cada hora cuenta para alcanzar tu objetivo.
+        </p>
+        <button onclick="closeMilestoneModal()" class="w-full py-3 bg-carbon text-white rounded-xl text-xs font-bold shadow-md hover:bg-carbon/90 transition">
+          Continuar
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="max-w-md mx-auto w-full text-center text-xs text-carbon/40 pt-4">
+    Control de Asistencia Móvil • Sistema Autónomo BDD
+  </footer>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const tokenFromUrl = urlParams.get('token');
+    const tokenInput = document.getElementById('tokenInput');
+
+    if (tokenFromUrl) {
+      tokenInput.value = tokenFromUrl;
+    } else {
+      fetch('/api/qr-token').then(r => r.json()).then(d => { if (d?.token) tokenInput.value = d.token; }).catch(() => { tokenInput.value = 'TOKEN-EXPIRADO'; });
+    }
+
+    let countdownInterval = null;
+    let statusPollInterval = null;
+    let currentSessionId = null;
+    let currentFullName = null;
+    let totalDurationMs = 4 * 3600 * 1000;
+    let hasNotifiedCompletion = false;
+    const LS_KEY = 'ss_active_session';
+
+    function checkNotifPermissionBanner() {
+      const banner = document.getElementById('notifBanner');
+      if (banner && 'Notification' in window && Notification.permission === 'default') {
+        banner.classList.remove('hidden');
+      } else if (banner) {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function requestNotifPermission() {
+      if ('Notification' in window) {
+        Notification.requestPermission().then(permission => {
+          checkNotifPermissionBanner();
+          if (permission === 'granted') {
+            showAlert('¡Notificaciones activadas en tu dispositivo!', true);
+          }
+        });
+      }
+    }
+
+    checkNotifPermissionBanner();
+
+    let socket = null;
+    try {
+      if (typeof io !== 'undefined') {
+        socket = io();
+        socket.on('dashboard_update', (data) => {
+          if (currentFullName) {
+            pollSessionStatus(currentFullName);
+          }
+        });
+      }
+    } catch(e) {}
+
+    function triggerCompletionNotification(name) {
+      if (hasNotifiedCompletion) return;
+      hasNotifiedCompletion = true;
+
+      // 1. Vibración táctil del celular
+      if ('vibrate' in navigator) {
+        try { navigator.vibrate([300, 150, 300, 150, 400]); } catch(e){}
+      }
+
+      // 2. Chime de audio sintético Web Audio API
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.15); // E5
+        osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.30); // G5
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.6);
+      } catch(e){}
+
+      // 3. Notificación Push/Navegador del dispositivo móvil
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('🎉 ¡Ya terminaste tus horas de hoy!', {
+          body: `${name}: Tu jornada de 4 horas ha concluido y tus horas han sido acreditadas exitosamente.`,
+          icon: '/favicon.ico',
+          badge: '/favicon.ico',
+          tag: 'shift-completion',
+          requireInteraction: true
+        });
+      }
+    }
+
+    function checkMilestoneDisplay(newMilestone) {
+      if (!newMilestone) return;
+      document.getElementById('milestonePct').innerText = `${newMilestone}%`;
+      document.getElementById('milestoneModal').classList.remove('hidden');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`🎉 ¡Logro de Servicio Social!`, { body: `¡Felicidades! Has completado el ${newMilestone}% de tu meta global.` });
+      }
+    }
+
+    function closeMilestoneModal() {
+      document.getElementById('milestoneModal').classList.add('hidden');
+    }
+
+    function getCalendarDayString(timestampMs) {
+      const d = new Date(timestampMs || Date.now());
+      const dateOptions = { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' };
+      const parts = new Intl.DateTimeFormat('en-US', dateOptions).formatToParts(d);
+      const year = parts.find(p => p.type === 'year').value;
+      const month = parts.find(p => p.type === 'month').value;
+      const day = parts.find(p => p.type === 'day').value;
+      return `${year}-${month}-${day}`;
+    }
+
+    // Restaurar sesión activa desde localStorage al refrescar
+    (async function restoreSession() {
+      const saved = localStorage.getItem(LS_KEY);
+      if (!saved) return;
+      const { fullName, sessionId, startTime, targetMinutes, extraMinutes } = JSON.parse(saved);
+
+      if (getCalendarDayString(startTime) !== getCalendarDayString(Date.now())) {
+        localStorage.removeItem(LS_KEY);
+        return;
+      }
+
+      const durMs = (targetMinutes + (extraMinutes || 0)) * 60 * 1000;
+      const remaining = durMs - (Date.now() - startTime);
+
+      try {
+        const res = await fetch(`/api/session-status?fullName=${encodeURIComponent(fullName)}`);
+        const data = await res.json();
+        if (!data.success || !data.session) { localStorage.removeItem(LS_KEY); return; }
+
+        currentFullName = fullName;
+        currentSessionId = data.session.id;
+
+        if (data.newMilestone) checkMilestoneDisplay(data.newMilestone);
+
+        if (data.session.status === 'OVERTIME') {
+          showOvertimeCard(data.student);
+        } else if (data.session.status === 'PAUSED') {
+          showPausedCard(data.student, data.session);
+        } else if (remaining <= 0 || data.session.status === 'COMPLETED') {
+          showGoalReachedCard(fullName);
+        } else {
+          showActiveShift(data.student, data.session);
+        }
+      } catch(e) {}
+    })();
+
+    function showPausedCard(student, session) {
+      document.getElementById('formCard').classList.add('hidden');
+      document.getElementById('alertBox').classList.add('hidden');
+      document.getElementById('activeShiftCard').classList.add('hidden');
+      document.getElementById('overtimeCard').classList.add('hidden');
+      document.getElementById('goalReachedCard').classList.add('hidden');
+      document.getElementById('pausedShiftCard').classList.remove('hidden');
+      document.getElementById('pausedStudentName').innerText = student?.full_name || currentFullName;
+      document.getElementById('pausedCountText').innerText = `${session?.pause_count || 1} / 2`;
+      clearInterval(countdownInterval);
+      if (statusPollInterval) clearInterval(statusPollInterval);
+      statusPollInterval = setInterval(() => pollSessionStatus(currentFullName), 8000);
+    }
+
+    async function handlePauseShift() {
+      if (!currentSessionId) return;
+      if (!confirm('¿Deseas pausar tu turno ahora? El reloj se detendrá. Cuando regreses, avísale al administrador o personal del laboratorio para que reanuden tu turno.')) return;
+
+      try {
+        const res = await fetch(`/api/sessions/${currentSessionId}/pause`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showAlert(data.message, true);
+          showPausedCard({ full_name: currentFullName }, data.session);
+        } else {
+          showAlert(data.message || 'No fue posible pausar el turno', false);
+        }
+      } catch (e) {
+        showAlert('Error de conexión al pausar turno', false);
+      }
+    }
+
+    function updateShiftButtonText() {
+      const select = document.getElementById('requestedHoursInput');
+      const val = select ? select.value : '4';
+      const btnText = document.getElementById('submitBtnText');
+      if (btnText) {
+        if (val === '4') {
+          btnText.innerText = 'Confirmar Entrada (Turno 4 Horas)';
+        } else {
+          btnText.innerText = `Solicitar Entrada (Turno ${val} Horas)`;
+        }
+      }
+    }
+
+    async function handleRegistration(e, confirmNew = false) {
+      if (e) e.preventDefault();
+
+      // Solicitar permiso de notificaciones de navegador en el toque de registro
+      if ('Notification' in window && Notification.permission === 'default') {
+        try { Notification.requestPermission().then(() => checkNotifPermissionBanner()); } catch(err){}
+      }
+
+      const token = tokenInput.value;
+      const fullName = document.getElementById('fullNameInput').value;
+      const enrollmentInputEl = document.getElementById('enrollmentInput');
+      const enrollmentId = enrollmentInputEl ? enrollmentInputEl.value : null;
+      const requestedHours = document.getElementById('requestedHoursInput')?.value || 4;
+
+      try {
+        const res = await fetch('/api/register-scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, fullName, enrollmentId, confirmNew, requestedHours })
+        });
+        const data = await res.json();
+
+        if (!data.success) {
+          showAlert(data.message || 'Código QR expirado, escanee de nuevo', false);
+          return;
+        }
+
+        if (data.isFirstTime) {
+          document.getElementById('firstTimeName').innerText = data.fullName;
+          document.getElementById('firstTimeModal').classList.remove('hidden');
+          return;
+        }
+
+        closeFirstTimeModal();
+        currentFullName = data.student.full_name;
+        currentSessionId = data.session?.id;
+
+        localStorage.setItem(LS_KEY, JSON.stringify({
+          fullName: data.student.full_name,
+          sessionId: data.session?.id,
+          startTime: data.session?.start_time || Date.now(),
+          targetMinutes: data.session?.target_minutes || 240,
+          extraMinutes: data.session?.extra_minutes || 0
+        }));
+
+        if (data.session?.status === 'OVERTIME') {
+          showOvertimeCard(data.student);
+          return;
+        } else if (data.session?.status === 'COMPLETED') {
+          showGoalReachedCard(data.student.full_name);
+          return;
+        }
+
+        showAlert(data.message, true);
+        setTimeout(() => {
+          showActiveShift(data.student, data.session);
+        }, 800);
+
+      } catch (err) {
+        showAlert('Error de conexión con el servidor', false);
+      }
+    }
+
+    function confirmFirstTimeRegistration() {
+      handleRegistration(null, true);
+    }
+
+    function closeFirstTimeModal() {
+      document.getElementById('firstTimeModal').classList.add('hidden');
+    }
+
+    function showActiveShift(student, session) {
+      document.getElementById('formCard').classList.add('hidden');
+      document.getElementById('alertBox').classList.add('hidden');
+      document.getElementById('pausedShiftCard').classList.add('hidden');
+      document.getElementById('activeShiftCard').classList.remove('hidden');
+      document.getElementById('studentWelcomeName').innerText = student.full_name;
+      document.getElementById('studentGoalText').innerText = `${student.accumulated_hours} / ${student.target_hours} Horas`;
+
+      // Actualizar botón de pausa y contador
+      const pausesUsed = session?.pause_count || 0;
+      const pauseBtn = document.getElementById('pauseBtn');
+      const pauseCountHint = document.getElementById('pauseCountHint');
+      if (pauseBtn && pauseCountHint) {
+        if (pausesUsed >= 2) {
+          pauseBtn.disabled = true;
+          pauseBtn.className = "w-full py-3 bg-stone-200 text-stone-500 rounded-xl text-xs font-bold cursor-not-allowed flex items-center justify-center gap-1.5";
+          pauseBtn.innerHTML = '<span class="material-symbols-outlined text-base">block</span> Límite de 2 pausas alcanzado';
+          pauseCountHint.innerText = 'Has utilizado las 2 pausas disponibles de hoy.';
+        } else {
+          pauseBtn.disabled = false;
+          pauseBtn.className = "w-full py-3 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs";
+          pauseBtn.innerHTML = `<span class="material-symbols-outlined text-base">pause_circle</span> Pausar Turno (Pausa ${pausesUsed + 1} de 2)`;
+          pauseCountHint.innerText = `Pausas usadas hoy: ${pausesUsed}/2. Al regresar, escanea el QR para continuar.`;
+        }
+      }
+
+      totalDurationMs = ((session?.target_minutes || 240) + (session?.extra_minutes || 0)) * 60 * 1000;
+      const startTime = session?.start_time || Date.now();
+      const totalPausedMs = session?.total_paused_ms || 0;
+      startShiftTimer(startTime, totalDurationMs, totalPausedMs);
+
+      if (statusPollInterval) clearInterval(statusPollInterval);
+      statusPollInterval = setInterval(() => pollSessionStatus(student.full_name), 8000);
+    }
+
+    function showOvertimeCard(student) {
+      document.getElementById('formCard').classList.add('hidden');
+      document.getElementById('alertBox').classList.add('hidden');
+      document.getElementById('activeShiftCard').classList.add('hidden');
+      document.getElementById('overtimeCard').classList.add('hidden');
+      document.getElementById('goalReachedCard').classList.add('hidden');
+      document.getElementById('pausedShiftCard').classList.add('hidden');
+      document.getElementById('overtimeCard').classList.remove('hidden');
+      document.getElementById('overtimeName').innerText = student.full_name;
+    }
+
+    function showGoalReachedCard(name) {
+      document.getElementById('formCard').classList.add('hidden');
+      document.getElementById('alertBox').classList.add('hidden');
+      document.getElementById('activeShiftCard').classList.add('hidden');
+      document.getElementById('overtimeCard').classList.add('hidden');
+      document.getElementById('pausedShiftCard').classList.add('hidden');
+      document.getElementById('goalReachedCard').classList.remove('hidden');
+      document.getElementById('goalReachedName').innerText = name;
+
+      triggerCompletionNotification(name);
+    }
+
+    async function pollSessionStatus(fullName) {
+      try {
+        const res = await fetch(`/api/session-status?fullName=${encodeURIComponent(fullName)}`);
+        const data = await res.json();
+        if (!data.success || !data.session) return;
+
+        if (data.newMilestone) checkMilestoneDisplay(data.newMilestone);
+
+        // Verificar si la sesión pertenece al día de hoy
+        if (getCalendarDayString(data.session.start_time) !== getCalendarDayString(Date.now())) return;
+
+        if (data.session.status === 'OVERTIME') {
+          clearInterval(countdownInterval);
+          showOvertimeCard(data.student);
+        } else if (data.session.status === 'PAUSED') {
+          showPausedCard(data.student, data.session);
+        } else if (data.session.status === 'COMPLETED') {
+          clearInterval(countdownInterval);
+          if (statusPollInterval) clearInterval(statusPollInterval);
+          showGoalReachedCard(fullName);
+        } else if (data.session.status === 'ACTIVE') {
+          showActiveShift(data.student, data.session);
+        }
+      } catch (e) {}
+    }
+
+    function showAlert(msg, isSuccess) {
+      const alertBox = document.getElementById('alertBox');
+      const alertIcon = document.getElementById('alertIcon');
+      const alertText = document.getElementById('alertText');
+      alertBox.classList.remove('hidden', 'bg-pastelPink', 'border-pink-300', 'text-pink-900', 'bg-pastelGreen', 'border-emerald-300', 'text-emerald-900');
+      if (isSuccess) {
+        alertBox.classList.add('bg-pastelGreen', 'border-emerald-300', 'text-emerald-900');
+        alertIcon.innerText = 'check_circle';
+      } else {
+        alertBox.classList.add('bg-pastelPink', 'border-pink-300', 'text-pink-900');
+        alertIcon.innerText = 'error';
+      }
+      alertText.innerText = msg;
+    }
+
+    function startShiftTimer(startTime, durationMs, totalPausedMs = 0) {
+      clearInterval(countdownInterval);
+      const progressBar = document.getElementById('shiftProgress');
+
+      countdownInterval = setInterval(() => {
+        const elapsed = (Date.now() - startTime) - totalPausedMs;
+        const remaining = Math.max(0, durationMs - elapsed);
+        const percent = Math.max(0, (remaining / durationMs) * 100);
+
+        const hrs = String(Math.floor(remaining / 3600000)).padStart(2, '0');
+        const mins = String(Math.floor((remaining % 3600000) / 60000)).padStart(2, '0');
+        const secs = String(Math.floor((remaining % 60000) / 1000)).padStart(2, '0');
+        document.getElementById('shiftTimer').innerText = `${hrs}:${mins}:${secs}`;
+        if (progressBar) progressBar.style.width = `${percent}%`;
+
+        if (remaining <= 0) {
+          clearInterval(countdownInterval);
+          document.getElementById('shiftTimer').innerText = '00:00:00';
+          // Mostrar notificación al alumno en la página
+          if (currentFullName) showGoalReachedCard(currentFullName);
+          // Polling para detectar decisión del admin (OVERTIME)
+          if (currentFullName && !statusPollInterval) {
+            statusPollInterval = setInterval(() => pollSessionStatus(currentFullName), 8000);
+          }
+        }
+      }, 1000);
+    }
+  </script>
+</body>
+</html>
+

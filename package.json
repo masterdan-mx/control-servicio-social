@@ -1,0 +1,19 @@
+{
+  "name": "control-servicio-social",
+  "version": "1.0.0",
+  "description": "Sistema de Control y Registro de Servicio Social con QR Dinámico y Dashboard Bento Pastel",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test_system.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.5",
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5",
+    "sqlite3": "^5.1.7"
+  }
+}

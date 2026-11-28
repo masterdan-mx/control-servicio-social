@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proyección QR Dinámico - Control Servicio Social</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            crema: '#F7F4EB',
+            carbon: '#18181B',
+            pastelYellow: '#FEF08A',
+            pastelPink: '#FBCFE8',
+            pastelGreen: '#BBF7D0',
+            pastelPurple: '#DDD6FE',
+          },
+          fontFamily: {
+            geist: ['Geist', 'sans-serif'],
+            serifTitle: ['Libre Caslon Text', 'serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 25px rgba(254, 240, 138, 0.4); }
+      50% { box-shadow: 0 0 45px rgba(187, 247, 208, 0.6); }
+    }
+    .qr-glow { animation: pulseGlow 4s infinite ease-in-out; }
+  </style>
+</head>
+<body class="bg-crema text-carbon font-geist min-h-screen flex flex-col justify-between p-6">
+
+  <!-- Header -->
+  <header class="max-w-5xl mx-auto w-full flex justify-between items-center bg-white/80 backdrop-blur-md px-6 py-4 rounded-2xl border border-carbon/10 shadow-sm">
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-3xl text-carbon">qr_code_scanner</span>
+      <div>
+        <h1 class="font-serifTitle text-xl font-bold tracking-tight">Sistema de Control y Registro</h1>
+        <p class="text-xs text-carbon/60">Servicio Social • Estación de Registro Antifraude</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-pastelGreen/50 text-carbon border border-pastelGreen text-xs font-semibold">
+      <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+      QR Dinámico Activo (30s)
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-md mx-auto w-full flex flex-col items-center justify-center my-auto">
+    <div class="w-full bg-white rounded-3xl p-8 border border-carbon/10 shadow-xl text-center relative overflow-hidden qr-glow">
+
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-pastelYellow border border-yellow-300 text-xs font-bold mb-6">
+        <span class="material-symbols-outlined text-sm">shield_lock</span>
+        Token Antifraude en Tiempo Real
+      </div>
+
+      <div class="flex justify-center items-center my-2 p-6 bg-crema rounded-2xl border border-carbon/10 relative min-h-[240px]">
+        <div id="qrcode" class="p-2 bg-white rounded-xl shadow-inner"></div>
+      </div>
+
+      <div class="mt-6">
+        <div class="flex justify-between items-center text-xs text-carbon/70 mb-2">
+          <span>Próxima rotación de seguridad</span>
+          <span id="timerText" class="font-mono font-bold">30.0s</span>
+        </div>
+        <div class="w-full bg-carbon/10 rounded-full h-2 overflow-hidden">
+          <div id="progressBar" class="bg-carbon h-full w-full transition-all ease-linear" style="transition-duration: 100ms;"></div>
+        </div>
+      </div>
+
+      <div class="mt-6 pt-4 border-t border-carbon/10 flex justify-between items-center text-xs text-carbon/50 font-mono">
+        <span>TOKEN:</span>
+        <span id="tokenDisplay" class="font-bold text-carbon/80">Generando...</span>
+      </div>
+
+    </div>
+
+    <div class="mt-6 text-center text-sm text-carbon/70 bg-white/60 backdrop-blur border border-carbon/10 px-6 py-3 rounded-2xl">
+      <p class="font-medium">Escanea este código QR desde tu celular para iniciar tu jornada diaria de 4 horas.</p>
+    </div>
+  </main>
+
+  <footer class="max-w-5xl mx-auto w-full text-center text-xs text-carbon/40 border-t border-carbon/5 pt-4">
+    Servicio Social Institucional • Sistema Autónomo Antifraude BDD
+  </footer>
+
+  <script>
+    const qrcodeContainer = document.getElementById('qrcode');
+    const tokenDisplay = document.getElementById('tokenDisplay');
+    const timerText = document.getElementById('timerText');
+    const progressBar = document.getElementById('progressBar');
+
+    let currentToken = '';
+    let currentExpiresAt = Date.now() + 30000;
+    let timerInterval = null;
+
+    function renderQrData(data) {
+      if (!data || !data.token) return;
+      if (data.token === currentToken) return;
+
+      currentToken = data.token;
+      currentExpiresAt = data.expiresAt;
+
+      tokenDisplay.innerText = data.token.toUpperCase();
+      const registerUrl = `${window.location.origin}/registro.html?token=${data.token}`;
+
+      qrcodeContainer.innerHTML = '';
+      new QRCode(qrcodeContainer, {
+        text: registerUrl,
+        width: 210,
+        height: 210,
+        colorDark: "#18181B",
+        colorLight: "#FFFFFF",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      startCountdown(data.durationMs || 30000);
+    }
+
+    let isFetching = false;
+    async function fetchQrToken() {
+      if (isFetching) return;
+      isFetching = true;
+      try {
+        const res = await fetch('/api/qr-token');
+        const data = await res.json();
+        renderQrData(data);
+      } catch(e) {
+      } finally {
+        isFetching = false;
+      }
+    }
+
+    // WebSockets para tiempo real nativo (en Render o entorno local)
+    try {
+      if (typeof io !== 'undefined') {
+        const socket = io({ transports: ['websocket'], timeout: 3000, reconnectionAttempts: 3 });
+        socket.on('qr_update', (data) => renderQrData(data));
+      }
+    } catch(e) {}
+
+    // Carga inicial y refresco al volver a la pestaña si ya expiró
+    fetchQrToken();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (!currentExpiresAt || Date.now() >= currentExpiresAt) {
+          fetchQrToken();
+        }
+      }
+    });
+
+    function startCountdown(durationMs) {
+      clearInterval(timerInterval);
+
+      timerInterval = setInterval(() => {
+        const remaining = Math.max(0, currentExpiresAt - Date.now());
+        const seconds = (remaining / 1000).toFixed(1);
+        timerText.innerText = `${seconds}s`;
+
+        const percent = (remaining / durationMs) * 100;
+        progressBar.style.width = `${percent}%`;
+
+        if (remaining <= 0) {
+          clearInterval(timerInterval);
+          fetchQrToken();
+        }
+      }, 100);
+    }
+  </script>
+</body>
+</html>

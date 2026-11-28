@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Administrador y Operador - Servicio Social</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            crema: '#F7F4EB',
+            carbon: '#18181B',
+            pastelYellow: '#FEF08A',
+            pastelPink: '#FBCFE8',
+            pastelGreen: '#BBF7D0',
+            pastelPurple: '#DDD6FE',
+          },
+          fontFamily: {
+            geist: ['Geist', 'sans-serif'],
+            serifTitle: ['Libre Caslon Text', 'serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .bento-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .bento-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -10px rgba(24, 24, 27, 0.15); }
+    @keyframes pinkPulse {
+      0%, 100% { box-shadow: 0 0 15px rgba(251, 207, 232, 0.8); }
+      50% { box-shadow: 0 0 35px rgba(244, 114, 182, 0.9); }
+    }
+    .completed-glow { animation: pinkPulse 2s infinite ease-in-out; }
+    @keyframes redPulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(239,68,68,0.6); }
+      50% { box-shadow: 0 0 45px rgba(239,68,68,1); }
+    }
+    .goal-reached-glow { animation: redPulse 1.2s infinite ease-in-out; }
+    @keyframes slideDown { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+    .slide-in { animation: slideDown 0.4s ease forwards; }
+  </style>
+</head>
+<body class="bg-crema text-carbon font-geist min-h-screen flex">
+
+  <!-- Header Superior Móvil (Pantallas < md) -->
+  <header class="md:hidden fixed top-0 left-0 right-0 z-40 bg-carbon text-crema px-4 py-3 flex items-center justify-between shadow-md border-b border-crema/10">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 bg-pastelYellow rounded-xl flex items-center justify-center text-carbon font-serifTitle font-bold text-sm">
+        SS
+      </div>
+      <div>
+        <h1 class="font-serifTitle font-bold text-sm leading-tight">Control Social</h1>
+        <p class="text-[9px] text-crema/60">Bento UI • RBAC System</p>
+      </div>
+    </div>
+    <button onclick="toggleMobileSidebar()" class="p-2 rounded-xl text-crema hover:bg-white/10 transition focus:outline-none flex items-center justify-center">
+      <span class="material-symbols-outlined text-2xl">menu</span>
+    </button>
+  </header>
+
+  <!-- Backdrop Oscuro Móvil -->
+  <div id="mobileSidebarOverlay" onclick="toggleMobileSidebar()" class="hidden fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-xs transition-opacity"></div>
+
+  <!-- Sidebar Carbón #18181B (Fijo 100vh en Desktop / Drawer Deslizable en Móvil) -->
+  <aside id="sidebarDrawer" class="fixed md:sticky top-0 inset-y-0 left-0 z-50 w-64 bg-carbon text-crema flex flex-col justify-between p-6 shrink-0 h-screen transition-transform duration-300 ease-in-out -translate-x-full md:translate-x-0 shadow-2xl md:shadow-none">
+    <div class="flex-1 flex flex-col min-h-0">
+      <div class="flex items-center justify-between mb-8">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 bg-pastelYellow rounded-xl flex items-center justify-center text-carbon font-serifTitle font-bold text-xl shadow-xs">
+            SS
+          </div>
+          <div>
+            <h1 class="font-serifTitle font-bold text-lg leading-tight">Control Social</h1>
+            <p class="text-[11px] text-crema/60">Bento UI • RBAC System</p>
+          </div>
+        </div>
+        <button onclick="toggleMobileSidebar()" class="md:hidden text-crema/60 hover:text-crema transition">
+          <span class="material-symbols-outlined text-xl">close</span>
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="space-y-2 flex-1 overflow-y-auto pr-1">
+        <button onclick="switchTab('daily')" id="tabBtnDaily"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm">
+          <span class="material-symbols-outlined text-lg">dashboard</span>
+          Vista Diaria (4 Horas)
+        </button>
+
+        <button onclick="switchTab('global')" id="tabBtnGlobal"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">groups</span>
+          Control Global Alumnos
+        </button>
+
+        <button onclick="switchTab('analytics')" id="tabBtnAnalytics"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">analytics</span>
+          Estadísticas & Métricas
+        </button>
+
+        <button onclick="switchTab('audit')" id="tabBtnAudit"
+          class="hidden w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">history_edu</span>
+          Historial & Bitácora
+        </button>
+
+        <button onclick="switchTab('users')" id="tabBtnUsers"
+          class="hidden w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">admin_panel_settings</span>
+          Gestión de Usuarios (Admin)
+        </button>
+
+        <a href="/qr.html" target="_blank"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">qr_code_2</span>
+          Proyección QR (5s)
+        </a>
+
+        <a href="/registro.html" target="_blank"
+          class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema">
+          <span class="material-symbols-outlined text-lg">phone_iphone</span>
+          Vista Registro Alumno
+        </a>
+      </nav>
+    </div>
+
+    <!-- User Profile Footer & Logout (Anclado al fondo fijo) -->
+    <div class="pt-5 border-t border-crema/10 space-y-3 shrink-0 mt-auto">
+      <div class="flex items-center gap-3">
+        <div id="userBadgeRole" class="w-9 h-9 rounded-full bg-pastelYellow text-carbon font-bold text-xs flex items-center justify-center shrink-0">
+          U
+        </div>
+        <div class="overflow-hidden">
+          <p id="userNameDisplay" class="text-xs font-semibold text-crema truncate">Cargando...</p>
+          <p id="userRoleDisplay" class="text-[10px] text-crema/50 uppercase font-bold">ROL</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="openChangePasswordModal()" class="py-1.5 px-2 bg-white/10 hover:bg-white/20 text-crema rounded-lg text-[10px] font-bold transition text-center">
+          Clave
+        </button>
+        <button onclick="logout()" class="py-1.5 px-2 bg-rose-500/30 hover:bg-rose-500/50 text-rose-200 rounded-lg text-[10px] font-bold transition text-center">
+          Salir
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 p-4 md:p-8 pt-20 md:pt-8 overflow-y-auto min-h-screen flex flex-col justify-between">
+    <div>
+      <!-- Banner Modo Visualizador -->
+      <div id="visualizerBanner" class="hidden mb-6 p-3.5 bg-purple-100 border border-purple-300 rounded-2xl text-xs font-bold text-purple-950 flex items-center justify-between shadow-xs">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-purple-700">visibility</span>
+          <span>Modo Pantalla / Visualizador: Monitoreo en tiempo real (solo lectura, sin permisos de modificación).</span>
+        </div>
+        <span class="px-2.5 py-1 bg-purple-200 text-purple-900 rounded-xl font-mono text-[10px] uppercase font-bold">Lectura Únicamente</span>
+      </div>
+
+      <!-- Header Bar -->
+      <header class="flex justify-between items-center mb-8 bg-white/70 backdrop-blur-md p-6 rounded-3xl border border-carbon/10 shadow-sm">
+        <div>
+          <h2 id="viewTitle" class="font-serifTitle text-2xl font-bold tracking-tight">Monitoreo Diario de Asistencia</h2>
+          <p class="text-xs text-carbon/60 mt-0.5">Control de turnos de 4 horas y seguimiento en tiempo real</p>
+        </div>
+
+        <div class="flex items-center gap-3 relative">
+          <!-- Botón Campanita de Notificaciones -->
+          <div class="relative">
+            <button id="notifBellBtn" onclick="toggleNotifDropdown()" class="w-10 h-10 rounded-2xl bg-white border border-carbon/15 flex items-center justify-center text-carbon hover:bg-carbon/5 transition relative shadow-xs">
+              <span class="material-symbols-outlined text-xl">notifications</span>
+              <span id="notifBadge" class="hidden absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center animate-pulse shadow-sm">0</span>
+            </button>
+
+            <!-- Dropdown Menú Campanita -->
+            <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-80 md:w-96 bg-white rounded-3xl border border-carbon/15 shadow-2xl z-50 p-4 space-y-3">
+              <div class="flex items-center justify-between pb-2 border-b border-carbon/10">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-rose-500 text-base">notifications_active</span>
+                  <h4 class="font-serifTitle font-bold text-sm text-carbon">Solicitudes de Alumnos</h4>
+                </div>
+                <span id="notifDropdownCount" class="text-[10px] font-bold px-2 py-0.5 bg-rose-100 text-rose-800 rounded-full">0 pendientes</span>
+              </div>
+              <div id="notifRequestsList" class="max-h-72 overflow-y-auto space-y-2.5">
+                <div class="text-center py-6 text-xs text-carbon/40 font-medium">No hay solicitudes pendientes</div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btnHeaderAddStudent" onclick="openManualStudentModal()" class="operator-only px-4 py-2.5 bg-carbon text-white rounded-2xl text-xs font-bold hover:bg-carbon/90 transition flex items-center gap-2 shadow-sm">
+            <span class="material-symbols-outlined text-base">person_add</span>
+            Registrar Nuevo Alumno
+          </button>
+        </div>
+      </header>
+
+      <!-- VISTA DIARIA (4 HORAS) -->
+      <section id="dailyView" class="space-y-6">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-bold tracking-wider text-carbon/70 uppercase">Alumnos Activos Hoy (<span id="activeCount">0</span>)</h3>
+          <span class="text-xs text-carbon/50">Turno base de 4h + asignación extraordinaria (+1h / +2h)</span>
+        </div>
+
+        <div id="activeCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+        <div id="emptyActiveState" class="hidden text-center py-16 bg-white/60 rounded-3xl border border-dashed border-carbon/20">
+          <span class="material-symbols-outlined text-4xl text-carbon/30 mb-2">person_off</span>
+          <p class="text-sm font-semibold text-carbon/60">No hay alumnos en turno activo en este momento</p>
+        </div>
+
+        <!-- PANEL OVERTIME: Notificaciones para admin -->
+        <div id="overtimePanel" class="hidden space-y-3">
+          <div class="flex items-center gap-2 mt-6">
+            <span class="material-symbols-outlined text-rose-500 animate-pulse">alarm</span>
+            <h3 class="text-sm font-bold tracking-wider text-rose-600 uppercase">⚠️ Alumnos en Tiempo Extra — Requieren Decisión</h3>
+          </div>
+          <div id="overtimeCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- VISTA GLOBAL (ALUMNOS & METAS) -->
+      <section id="globalView" class="hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-bold tracking-wider text-carbon/70 uppercase">Padrón Global de Alumnos (<span id="globalCount">0</span>)</h3>
+            <p class="text-xs text-carbon/50 mt-0.5">💡 Haz clic en la fila de cualquier alumno para consultar su expediente, historial o semáforo.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="exportCSV()" class="px-3 py-1.5 bg-white border border-carbon/20 rounded-xl text-xs font-bold text-carbon hover:bg-crema transition flex items-center gap-1 shadow-sm">
+              <span class="material-symbols-outlined text-sm">download</span> CSV
+            </button>
+            <button onclick="printReportPDF()" class="px-3 py-1.5 bg-white border border-carbon/20 rounded-xl text-xs font-bold text-carbon hover:bg-crema transition flex items-center gap-1 shadow-sm">
+              <span class="material-symbols-outlined text-sm">print</span> Imprimir Reporte
+            </button>
+            <button id="btnGlobalAddStudent" onclick="openManualStudentModal()" class="operator-only px-3 py-1.5 bg-pastelGreen border border-emerald-300 rounded-xl text-xs font-bold text-emerald-950 shadow-sm">
+              + Alta Manual
+            </button>
+          </div>
+        </div>
+
+        <!-- Buscador Global -->
+        <div class="bg-white p-3 rounded-2xl border border-carbon/10 shadow-sm flex items-center gap-3">
+          <span class="material-symbols-outlined text-carbon/40 pl-2">search</span>
+          <input type="text" id="searchGlobalStudents" oninput="renderGlobalTable()" placeholder="Buscar alumno por nombre o matrícula en el padrón..." class="w-full bg-transparent text-xs font-semibold text-carbon focus:outline-none">
+        </div>
+
+        <div class="bg-white rounded-3xl border border-carbon/10 shadow-sm overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="bg-crema border-b border-carbon/10 text-xs font-bold text-carbon/70 uppercase">
+                <th class="py-4 px-6 whitespace-nowrap">Alumno</th>
+                <th class="py-4 px-6 whitespace-nowrap">Matrícula</th>
+                <th class="py-4 px-6 whitespace-nowrap">Semáforo</th>
+                <th class="py-4 px-6 w-full">Progreso de Servicio Social (Avance / Meta)</th>
+                <th class="py-4 px-6 text-right whitespace-nowrap">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="globalTableBody" class="divide-y divide-carbon/5"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA ESTADÍSTICAS & GRÁFICAS -->
+      <section id="analyticsView" class="hidden space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div class="bg-white p-5 rounded-3xl border border-carbon/10 shadow-sm text-center">
+            <span class="text-xs text-carbon/60 font-bold uppercase tracking-wider block mb-1">Total Alumnos</span>
+            <span id="kpiTotalStudents" class="font-mono text-3xl font-bold text-carbon">0</span>
+          </div>
+          <div class="bg-white p-5 rounded-3xl border border-carbon/10 shadow-sm text-center">
+            <span class="text-xs text-carbon/60 font-bold uppercase tracking-wider block mb-1">Horas Registradas</span>
+            <span id="kpiTotalHours" class="font-mono text-3xl font-bold text-emerald-600">0 hrs</span>
+          </div>
+          <div class="bg-white p-5 rounded-3xl border border-carbon/10 shadow-sm text-center">
+            <span class="text-xs text-carbon/60 font-bold uppercase tracking-wider block mb-1">Promedio por Alumno</span>
+            <span id="kpiAvgHours" class="font-mono text-3xl font-bold text-purple-600">0 hrs</span>
+          </div>
+          <div class="bg-white p-5 rounded-3xl border border-carbon/10 shadow-sm text-center">
+            <span class="text-xs text-carbon/60 font-bold uppercase tracking-wider block mb-1">Cerca de Graduarse (≥90%)</span>
+            <span id="kpiNearCompletion" class="font-mono text-3xl font-bold text-amber-600">0</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-white p-6 rounded-3xl border border-carbon/10 shadow-sm">
+            <h4 class="font-serifTitle text-base font-bold mb-4 text-carbon">Estado Global de Alumnos</h4>
+            <div class="h-64 flex justify-center items-center">
+              <canvas id="statusDonutChart"></canvas>
+            </div>
+          </div>
+          <div class="bg-white p-6 rounded-3xl border border-carbon/10 shadow-sm">
+            <h4 class="font-serifTitle text-base font-bold mb-4 text-carbon">Distribución de Horas Acumuladas</h4>
+            <div class="h-64 flex justify-center items-center">
+              <canvas id="hoursBarChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA HISTORIAL & BITÁCORA -->
+      <section id="auditView" class="hidden space-y-6">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-bold tracking-wider text-carbon/70 uppercase">Bitácora de Auditoría e Historial de Sistema</h3>
+          <button onclick="loadAuditLogs()" class="px-3 py-1.5 bg-white border border-carbon/15 rounded-xl text-xs font-bold text-carbon hover:bg-crema transition">
+            🔄 Actualizar Bitácora
+          </button>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-carbon/10 shadow-sm overflow-hidden">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="bg-crema border-b border-carbon/10 text-xs font-bold text-carbon/70 uppercase">
+                <th class="py-4 px-6">Fecha / Hora</th>
+                <th class="py-4 px-6">Usuario</th>
+                <th class="py-4 px-6">Acción</th>
+                <th class="py-4 px-6">Detalles</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody" class="divide-y divide-carbon/5"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VISTA GESTIÓN DE USUARIOS DEL SISTEMA (EXCLUSIVA ADMIN GENERAL) -->
+      <section id="usersView" class="hidden space-y-6">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-bold tracking-wider text-carbon/70 uppercase">Administración de Cuentas de Operadores</h3>
+        </div>
+
+        <div class="bg-white p-6 rounded-3xl border border-carbon/10 shadow-sm">
+          <h4 class="font-serifTitle text-lg font-bold mb-4">Registrar Nuevo Usuario del Sistema</h4>
+          <form onsubmit="handleCreateUser(event)" class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-carbon/70 mb-1">Nombre Completo</label>
+              <input type="text" id="newFullName" required class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-carbon/70 mb-1">Usuario Login</label>
+              <input type="text" id="newUsername" required class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-carbon/70 mb-1">Contraseña</label>
+              <input type="password" id="newPassword" required class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-carbon/70 mb-1">Rol</label>
+              <select id="newRole" class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+                <option value="OPERATOR">Operador (Edición & Gestión)</option>
+                <option value="VISUALIZER">Visualizador (Solo Lectura / Pantalla)</option>
+                <option value="ADMIN">Administrador General (Todo Poderoso)</option>
+              </select>
+            </div>
+            <div class="md:col-span-4 flex justify-end">
+              <button type="submit" class="px-6 py-2.5 bg-carbon text-white rounded-xl text-xs font-bold">Crear Cuenta</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-carbon/10 shadow-sm overflow-hidden">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="bg-crema border-b border-carbon/10 text-xs font-bold text-carbon/70 uppercase">
+                <th class="py-4 px-6">Usuario</th>
+                <th class="py-4 px-6">Nombre Completo</th>
+                <th class="py-4 px-6">Rol</th>
+                <th class="py-4 px-6">Contraseña</th>
+                <th class="py-4 px-6 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-carbon/5"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- MODAL ALTA MANUAL DE ALUMNO -->
+    <div id="manualStudentModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-md w-full border border-carbon/10 shadow-2xl">
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="font-serifTitle text-xl font-bold">Registrar Nuevo Alumno (Manual)</h3>
+          <button onclick="closeManualStudentModal()" class="text-carbon/50 hover:text-carbon">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onsubmit="handleManualStudentSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Nombre Completo del Alumno</label>
+            <input type="text" id="manualFullName" required placeholder="Ej: Francisco Caros" class="w-full px-3 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold focus:outline-none">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Matrícula / ID Institucional</label>
+            <input type="text" id="manualEnrollment" placeholder="Ej: 2026-880" class="w-full px-3 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold focus:outline-none">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Meta Inicial de Horas</label>
+            <select id="manualTargetHours" class="w-full px-3 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold focus:outline-none">
+              <option value="480">480 Horas (Estándar)</option>
+              <option value="500">500 Horas (Extendida)</option>
+              <option value="240">240 Horas (Media Meta)</option>
+            </select>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeManualStudentModal()" class="px-4 py-2 bg-crema rounded-xl text-xs font-bold">Cancelar</button>
+            <button type="submit" class="px-5 py-2 bg-carbon text-white rounded-xl text-xs font-bold shadow-md">Guardar Alumno</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL JUSTIFICANTE / PERMISO ESPECIAL -->
+    <div id="permissionModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-md w-full border border-carbon/10 shadow-2xl">
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="font-serifTitle text-xl font-bold">Otorgar Justificante / Permiso</h3>
+          <button onclick="closePermissionModal()" class="text-carbon/50 hover:text-carbon">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onsubmit="handlePermissionSubmit(event)" class="space-y-4">
+          <input type="hidden" id="permStudentId">
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Alumno</label>
+            <input type="text" id="permStudentName" readonly class="w-full px-3 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-bold text-carbon">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Horas a Acreditar (+)</label>
+            <input type="number" step="0.5" id="permHours" required value="4" class="w-full px-3 py-2.5 bg-white border border-carbon/20 rounded-xl text-xs font-bold focus:outline-none">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Motivo / Justificación</label>
+            <textarea id="permReason" required rows="3" placeholder="Ej: Evento institucional / Causa de fuerza mayor autorizada" class="w-full px-3 py-2.5 bg-white border border-carbon/20 rounded-xl text-xs font-medium focus:outline-none"></textarea>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closePermissionModal()" class="px-4 py-2 bg-crema rounded-xl text-xs font-bold">Cancelar</button>
+            <button type="submit" class="px-5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow-md hover:bg-emerald-700 transition">Acreditar Horas</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="passwordModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl p-6 max-w-sm w-full border border-carbon/10 shadow-2xl">
+        <h3 class="font-serifTitle text-xl font-bold mb-4">Cambiar Mi Contraseña</h3>
+        <form onsubmit="handleChangePassword(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Contraseña Actual</label>
+            <input type="password" id="oldPassword" required class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-carbon/70 mb-1">Nueva Contraseña</label>
+            <input type="password" id="newPasswordInput" required class="w-full px-3 py-2 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold">
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeChangePasswordModal()" class="px-4 py-2 bg-crema rounded-xl text-xs font-bold">Cancelar</button>
+            <button type="submit" class="px-4 py-2 bg-carbon text-white rounded-xl text-xs font-bold">Guardar Clave</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL DETALLE Y EDICIÓN DE ALUMNO -->
+    <div id="studentDetailModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-white rounded-3xl max-w-2xl w-full border border-carbon/10 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <!-- Header -->
+        <div class="p-6 bg-carbon text-white flex justify-between items-center">
+          <div class="flex items-center gap-3">
+            <div id="detailStudentAvatar" class="w-11 h-11 rounded-2xl bg-pastelYellow text-carbon flex items-center justify-center font-bold text-lg font-serifTitle border border-yellow-300">
+              A
+            </div>
+            <div>
+              <h3 id="detailStudentTitle" class="font-serifTitle text-lg font-bold">Cargando Alumno...</h3>
+              <p id="detailStudentSubtitle" class="text-xs text-crema/70 font-mono">Matrícula: ---</p>
+            </div>
+          </div>
+          <button onclick="closeStudentDetailModal()" class="text-crema/60 hover:text-white transition">
+            <span class="material-symbols-outlined text-2xl">close</span>
+          </button>
+        </div>
+
+        <!-- Navigation Tabs inside Modal -->
+        <div class="flex border-b border-carbon/10 bg-crema px-6">
+          <button onclick="switchDetailTab('info')" id="detailTabBtnInfo" class="py-3 px-4 text-xs font-bold border-b-2 border-carbon text-carbon">
+            📝 Editar Info
+          </button>
+          <button onclick="switchDetailTab('history')" id="detailTabBtnHistory" class="py-3 px-4 text-xs font-bold text-carbon/60 hover:text-carbon">
+            📜 Historial de Sesiones
+          </button>
+          <button onclick="switchDetailTab('progress')" id="detailTabBtnProgress" class="py-3 px-4 text-xs font-bold text-carbon/60 hover:text-carbon">
+            🚦 Semáforo & Progreso
+          </button>
+        </div>
+
+        <!-- Tab Contents -->
+        <div class="p-6 overflow-y-auto flex-1 space-y-4">
+          <!-- TAB EDITAR INFO -->
+          <div id="detailTabInfo" class="space-y-4">
+            <form onsubmit="handleSaveStudentInfo(event)" class="space-y-4">
+              <input type="hidden" id="detailStudentId">
+              <div>
+                <label class="block text-xs font-bold text-carbon/70 mb-1">Nombre Completo del Alumno</label>
+                <input type="text" id="editStudentFullName" required class="w-full px-3.5 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold focus:outline-none focus:border-carbon">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-carbon/70 mb-1">Matrícula / ID Institucional</label>
+                <input type="text" id="editStudentEnrollment" required class="w-full px-3.5 py-2.5 bg-crema border border-carbon/15 rounded-xl text-xs font-semibold focus:outline-none focus:border-carbon">
+              </div>
+              <div class="flex justify-end pt-2">
+                <button type="submit" class="px-5 py-2.5 bg-carbon text-white rounded-xl text-xs font-bold shadow-md hover:bg-carbon/90 transition flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-sm">save</span> Guardar Cambios
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- TAB HISTORIAL -->
+          <div id="detailTabHistory" class="hidden space-y-3">
+            <div id="historyLoading" class="text-center py-6 text-xs text-carbon/50">Cargando historial...</div>
+            <div id="historyContainer" class="hidden">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="bg-crema border-b border-carbon/10 font-bold text-carbon/70 uppercase">
+                    <th class="py-2.5 px-3">Fecha</th>
+                    <th class="py-2.5 px-3">Duración</th>
+                    <th class="py-2.5 px-3">Horas Acreditadas</th>
+                    <th class="py-2.5 px-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody" class="divide-y divide-carbon/5"></tbody>
+              </table>
+              <div id="emptyHistory" class="hidden text-center py-6 text-xs text-carbon/50">No hay sesiones registradas para este alumno.</div>
+            </div>
+          </div>
+
+          <!-- TAB SEMÁFORO & PROGRESO -->
+          <div id="detailTabProgress" class="hidden space-y-4">
+            <div class="p-4 bg-crema rounded-2xl border border-carbon/10 flex items-center justify-between">
+              <div>
+                <span class="text-xs text-carbon/60 font-bold block mb-1">Estado de Avance (Semáforo)</span>
+                <div id="detailSemaforoBadge"></div>
+              </div>
+              <div class="text-right">
+                <span class="text-xs text-carbon/60 font-bold block">Porcentaje Cumplido</span>
+                <span id="detailPercentText" class="font-mono text-2xl font-bold text-carbon">0%</span>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs font-bold text-carbon/70">
+                <span>Horas Acumuladas: <strong id="detailAccHours">0</strong>h</span>
+                <span>Meta Total: <strong id="detailTargetHours">480</strong>h</span>
+              </div>
+              <div class="w-full bg-carbon/10 h-3 rounded-full overflow-hidden p-0.5 border border-carbon/5">
+                <div id="detailProgressBar" class="bg-carbon h-full transition-all duration-500 rounded-full" style="width: 0%"></div>
+              </div>
+              <p id="detailRemainingText" class="text-xs text-carbon/60 text-right font-mono font-semibold">Faltan 480 hrs</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <div class="p-3 bg-white border border-carbon/10 rounded-xl text-center shadow-2xs">
+                <span class="text-[10px] text-carbon/60 font-bold uppercase block mb-1">Asistencias Totales</span>
+                <span id="detailTotalSessions" class="font-mono text-xl font-bold text-carbon">0</span>
+              </div>
+              <div class="p-3 bg-white border border-carbon/10 rounded-xl text-center shadow-2xs">
+                <span class="text-[10px] text-carbon/60 font-bold uppercase block mb-1">Estatus de Servicio</span>
+                <span id="detailStatusTag" class="text-xs font-bold text-emerald-700">Activo</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="mt-12 text-center text-xs text-carbon/40 pt-4 border-t border-carbon/10">
+      Control de Servicio Social • Bento UI RBAC Multi-usuario
+    </footer>
+  </main>
+
+  <script>
+    const token = localStorage.getItem('session_token');
+    let currentUser = null;
+
+    if (!token) window.location.href = '/login.html';
+
+    let socket = null;
+    try {
+      if (typeof io !== 'undefined') {
+        socket = io({ transports: ['websocket'], timeout: 3000, reconnectionAttempts: 3 });
+        socket.on('dashboard_update', () => loadDashboardData());
+      }
+    } catch(e) { socket = null; }
+
+    let dashboardState = { activeSessions: [], overtimeSessions: [], allStudents: [] };
+    let currentTab = 'daily';
+    const notifiedGoalSessions = new Set(); // evitar notificaciones duplicadas
+
+    async function initAuth() {
+      try {
+        const res = await fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } });
+        const data = await res.json();
+        if (!data.success) return logout();
+
+        currentUser = data.user;
+        document.getElementById('userNameDisplay').innerText = currentUser.fullName;
+
+        let roleText = 'Operador';
+        let roleBadge = '🛠️';
+        if (currentUser.role === 'ADMIN') {
+          roleText = 'Admin General';
+          roleBadge = '👑';
+        } else if (currentUser.role === 'VISUALIZER') {
+          roleText = 'Visualizador';
+          roleBadge = '👁️';
+        }
+
+        document.getElementById('userRoleDisplay').innerText = roleText;
+        document.getElementById('userBadgeRole').innerText = roleBadge;
+
+        const visBanner = document.getElementById('visualizerBanner');
+        if (visBanner) {
+          if (currentUser.role === 'VISUALIZER') visBanner.classList.remove('hidden');
+          else visBanner.classList.add('hidden');
+        }
+
+        if (currentUser.role === 'VISUALIZER') {
+          document.querySelectorAll('.operator-only').forEach(el => el.classList.add('hidden'));
+        }
+
+        if (currentUser.role === 'ADMIN') {
+          document.getElementById('tabBtnAudit').classList.remove('hidden');
+          document.getElementById('tabBtnUsers').classList.remove('hidden');
+        } else {
+          document.getElementById('tabBtnAudit').classList.add('hidden');
+          document.getElementById('tabBtnUsers').classList.add('hidden');
+        }
+
+        loadDashboardData();
+        // Refresco cada 20 segundos solo si la pestaña está activa y visible
+        setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            loadDashboardData();
+          }
+        }, 20000);
+
+        // Refresco inmediato al volver a enfocar la pestaña
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            loadDashboardData();
+          }
+        });
+      } catch (err) { logout(); }
+    }
+
+    async function loadDashboardData() {
+      try {
+        const res = await fetch('/api/dashboard-data');
+        dashboardState = await res.json();
+        renderCurrentView();
+
+        if (currentTab === 'users' && currentUser.role === 'ADMIN') loadSystemUsers();
+      } catch (err) { console.error(err); }
+    }
+
+    let statusDonutInstance = null;
+    let hoursBarInstance = null;
+
+    function toggleMobileSidebar() {
+      const drawer = document.getElementById('sidebarDrawer');
+      const overlay = document.getElementById('mobileSidebarOverlay');
+      if (drawer.classList.contains('-translate-x-full')) {
+        drawer.classList.remove('-translate-x-full');
+        overlay.classList.remove('hidden');
+      } else {
+        drawer.classList.add('-translate-x-full');
+        overlay.classList.add('hidden');
+      }
+    }
+
+    function switchTab(tab) {
+      if ((tab === 'audit' || tab === 'users') && (!currentUser || currentUser.role !== 'ADMIN')) {
+        tab = 'daily';
+      }
+      currentTab = tab;
+
+      // Cerrar drawer en celular al cambiar de opción
+      if (window.innerWidth < 768) {
+        const drawer = document.getElementById('sidebarDrawer');
+        const overlay = document.getElementById('mobileSidebarOverlay');
+        if (drawer) drawer.classList.add('-translate-x-full');
+        if (overlay) overlay.classList.add('hidden');
+      }
+      ['dailyView', 'globalView', 'analyticsView', 'auditView', 'usersView'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+
+      ['tabBtnDaily', 'tabBtnGlobal', 'tabBtnAnalytics', 'tabBtnAudit', 'tabBtnUsers'].forEach(btnId => {
+        const btn = document.getElementById(btnId);
+        if (btn) {
+          const isHidden = btn.classList.contains('hidden');
+          btn.className = `w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition text-crema/70 hover:bg-white/10 hover:text-crema ${isHidden ? 'hidden' : ''}`;
+        }
+      });
+
+      if (tab === 'daily') {
+        document.getElementById('dailyView').classList.remove('hidden');
+        document.getElementById('tabBtnDaily').className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm";
+        document.getElementById('viewTitle').innerText = "Monitoreo Diario de Asistencia";
+      } else if (tab === 'global') {
+        document.getElementById('globalView').classList.remove('hidden');
+        document.getElementById('tabBtnGlobal').className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm";
+        document.getElementById('viewTitle').innerText = "Control Global de Metas y Alumnos";
+      } else if (tab === 'analytics') {
+        document.getElementById('analyticsView').classList.remove('hidden');
+        document.getElementById('tabBtnAnalytics').className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm";
+        document.getElementById('viewTitle').innerText = "Panel de Estadísticas y Gráficas de Asistencia";
+        renderAnalytics();
+      } else if (tab === 'audit') {
+        document.getElementById('auditView').classList.remove('hidden');
+        document.getElementById('tabBtnAudit').className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm";
+        document.getElementById('viewTitle').innerText = "Bitácora de Auditoría e Historial";
+        loadAuditLogs();
+      } else if (tab === 'users') {
+        document.getElementById('usersView').classList.remove('hidden');
+        document.getElementById('tabBtnUsers').className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-crema text-carbon shadow-sm";
+        document.getElementById('viewTitle').innerText = "Gestión de Usuarios del Sistema (RBAC)";
+        loadSystemUsers();
+      }
+
+      loadDashboardData();
+    }
+
+    const pastelBgColors = ['bg-pastelYellow', 'bg-pastelGreen', 'bg-pastelPurple'];
+
+    function getSemaforoBadge(percent) {
+      const p = parseFloat(percent);
+      if (p >= 100) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+          <span>⭐</span> Completo (100%)
+        </span>`;
+      } else if (p >= 75) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-2xs">
+          <span>🟢</span> Avanzado (${p}%)
+        </span>`;
+      } else if (p >= 25) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs">
+          <span>🟡</span> En Proceso (${p}%)
+        </span>`;
+      } else {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 shadow-2xs">
+          <span>🔴</span> Inicial (${p}%)
+        </span>`;
+      }
+    }
+
+    function renderCurrentView() {
+      const activeOnly = (dashboardState.activeSessions || []).filter(s => s.status === 'ACTIVE');
+      const pausedOnly = (dashboardState.activeSessions || []).filter(s => s.status === 'PAUSED');
+      const countLabel = pausedOnly.length > 0 
+        ? `${activeOnly.length} activos · ${pausedOnly.length} en pausa`
+        : `${dashboardState.activeSessions.length}`;
+      document.getElementById('activeCount').innerText = countLabel;
+      document.getElementById('globalCount').innerText = dashboardState.allStudents.length;
+
+      renderNotifBell();
+
+      if (currentTab === 'daily') {
+        renderDailyGrid();
+        renderOvertimePanel();
+      } else if (currentTab === 'global') {
+        renderGlobalTable();
+      } else if (currentTab === 'analytics') {
+        renderAnalytics();
+      }
+    }
+
+    function toggleNotifDropdown() {
+      const dd = document.getElementById('notifDropdown');
+      if (dd) dd.classList.toggle('hidden');
+    }
+
+    // Cerrar el dropdown al hacer click fuera
+    document.addEventListener('click', (e) => {
+      const bell = document.getElementById('notifBellBtn');
+      const dropdown = document.getElementById('notifDropdown');
+      if (bell && dropdown && !bell.contains(e.target) && !dropdown.contains(e.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
+
+    function renderNotifBell() {
+      const badge = document.getElementById('notifBadge');
+      const countLabel = document.getElementById('notifDropdownCount');
+      const list = document.getElementById('notifRequestsList');
+      const requests = dashboardState.pendingRequests || [];
+
+      if (badge && countLabel) {
+        if (requests.length > 0) {
+          badge.innerText = requests.length;
+          badge.classList.remove('hidden');
+          countLabel.innerText = `${requests.length} pendiente${requests.length > 1 ? 's' : ''}`;
+        } else {
+          badge.classList.add('hidden');
+          countLabel.innerText = '0 pendientes';
+        }
+      }
+
+      if (!list) return;
+
+      if (requests.length === 0) {
+        list.innerHTML = `<div class="text-center py-6 text-xs text-carbon/40 font-medium">No hay solicitudes pendientes</div>`;
+        return;
+      }
+
+      const isVisualizer = currentUser && currentUser.role === 'VISUALIZER';
+
+      list.innerHTML = requests.map(req => `
+        <div class="p-3 bg-crema rounded-2xl border border-carbon/10 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="font-bold text-xs text-carbon">${req.full_name}</p>
+              <p class="text-[10px] text-carbon/60 font-mono">${req.enrollment_id || 'Sin Matrícula'}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+              Solicita ${req.requested_hours}h
+            </span>
+          </div>
+          <p class="text-[11px] text-carbon/70">${req.reason || 'Cambio de duración de turno'}</p>
+          ${!isVisualizer ? `
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="approveShiftRequest(${req.id})" class="py-1.5 px-3 bg-pastelGreen hover:bg-emerald-200 border border-emerald-400 text-emerald-950 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-sm">check</span> Aprobar (${req.requested_hours}h)
+            </button>
+            <button onclick="rejectShiftRequest(${req.id})" class="py-1.5 px-3 bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-900 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-sm">close</span> Rechazar
+            </button>
+          </div>
+          ` : `
+          <div class="text-[10px] text-carbon/50 italic text-center">Solo lectura (requiere Administrador u Operador)</div>
+          `}
+        </div>
+      `).join('');
+    }
+
+    async function approveShiftRequest(id) {
+      try {
+        const res = await fetch(`/api/shift-requests/${id}/approve`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadDashboardData();
+        } else {
+          alert(data.message || 'Error aprobando solicitud');
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    async function rejectShiftRequest(id) {
+      try {
+        const res = await fetch(`/api/shift-requests/${id}/reject`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadDashboardData();
+        } else {
+          alert(data.message || 'Error rechazando solicitud');
+        }
+      } catch (e) {
+        alert('Error de conexión');
+      }
+    }
+
+    function renderDailyStudentCards() {
+      const grid = document.getElementById('dailyStudentsGrid');
+      if (!grid) return;
+
+      const searchInput = document.getElementById('searchDailyStudents');
+      const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+      grid.innerHTML = '';
+
+      const filtered = (dashboardState.allStudents || []).filter(st => {
+        if (!query) return true;
+        return st.full_name.toLowerCase().includes(query) || (st.enrollment_id && st.enrollment_id.toLowerCase().includes(query));
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-6 text-xs text-carbon/50 bg-white/50 rounded-2xl border border-dashed border-carbon/15">No se encontraron alumnos</div>`;
+        return;
+      }
+
+      filtered.forEach(st => {
+        const acc = parseFloat(st.accumulated_hours || 0);
+        const target = parseFloat(st.target_hours || 480);
+        const pct = Math.min(100, (acc / target) * 100).toFixed(1);
+
+        const card = document.createElement('div');
+        card.className = "bento-card p-4 rounded-2xl bg-white border border-carbon/10 shadow-sm hover:border-carbon/30 cursor-pointer flex flex-col justify-between space-y-3 transition";
+        card.onclick = () => openStudentDetailModal(st.id);
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-pastelYellow flex items-center justify-center font-bold text-xs text-carbon font-serifTitle border border-yellow-300 shrink-0">
+                ${st.full_name.charAt(0)}
+              </div>
+              <div class="overflow-hidden">
+                <h4 class="font-bold text-xs text-carbon truncate hover:text-clip">${st.full_name}</h4>
+                <p class="text-[10px] text-carbon/50 font-mono">${st.enrollment_id || 'N/A'}</p>
+              </div>
+            </div>
+            <span class="text-[10px] font-bold text-carbon/40 hover:text-carbon transition">👁️ Ver</span>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] gap-1">
+              ${getSemaforoBadge(pct)}
+              <span class="font-mono font-bold text-carbon text-xs">${acc}/${target}h</span>
+            </div>
+            <div class="w-full bg-carbon/10 h-1.5 rounded-full overflow-hidden">
+              <div class="bg-carbon h-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+    }
+
+    function renderOvertimePanel() {
+      const panel = document.getElementById('overtimePanel');
+      const grid = document.getElementById('overtimeCardsGrid');
+      const sessions = dashboardState.overtimeSessions || [];
+
+      if (sessions.length === 0) { panel.classList.add('hidden'); return; }
+      panel.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      const isVisualizer = currentUser && currentUser.role === 'VISUALIZER';
+
+      sessions.forEach(s => {
+        const card = document.createElement('div');
+        card.className = 'bento-card p-5 rounded-3xl border-2 border-rose-300 bg-rose-50 shadow-lg flex flex-col gap-3';
+        card.innerHTML = `
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-rose-200 flex items-center justify-center font-bold text-rose-800 text-sm">${s.full_name.charAt(0)}</div>
+            <div>
+              <p class="font-serifTitle font-bold text-sm text-carbon">${s.full_name}</p>
+              <p class="text-[10px] text-carbon/60 font-mono">${s.enrollment_id || 'N/A'}</p>
+            </div>
+            <span class="ml-auto px-2 py-0.5 bg-rose-200 text-rose-800 rounded-full text-[10px] font-bold">⏰ TIEMPO EXCEDIDO</span>
+          </div>
+          <p class="text-xs text-carbon/70">El alumno excedió su turno de <strong>${s.target_minutes / 60}h</strong> y no terminó su sesión manualmente.</p>
+          ${!isVisualizer ? `
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="approveOvertime(${s.id})"
+              class="py-2.5 bg-pastelGreen border border-emerald-400 text-emerald-950 rounded-xl text-xs font-bold hover:bg-emerald-200 transition flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-sm">add_circle</span> +1H Aprobar
+            </button>
+            <button onclick="cutOvertime(${s.id})"
+              class="py-2.5 bg-rose-200 border border-rose-400 text-rose-900 rounded-xl text-xs font-bold hover:bg-rose-300 transition flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-sm">cut</span> Cortar Sesión
+            </button>
+          </div>
+          ` : `
+          <div class="text-[11px] font-bold text-rose-800 text-center bg-rose-200/60 p-2 rounded-xl">
+            Pendiente de resolución por Admin u Operador
+          </div>
+          `}
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderDailyGrid() {
+      const grid = document.getElementById('activeCardsGrid');
+      const emptyState = document.getElementById('emptyActiveState');
+      grid.innerHTML = '';
+
+      if (dashboardState.activeSessions.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      const isVisualizer = currentUser && currentUser.role === 'VISUALIZER';
+
+      dashboardState.activeSessions.forEach((session, idx) => {
+        const isPaused = session.status === 'PAUSED';
+        const totalTargetMinutes = session.target_minutes + (session.extra_minutes || 0);
+        const totalDurationMs = totalTargetMinutes * 60 * 1000;
+
+        // Calcular tiempo de pausa acumulado (incluyendo la pausa actual si está en curso)
+        const currentPauseOngoing = (isPaused && session.paused_at) ? Math.max(0, Date.now() - session.paused_at) : 0;
+        const totalPausedMs = (session.total_paused_ms || 0) + currentPauseOngoing;
+        const elapsedMs = Math.max(0, (Date.now() - session.start_time) - totalPausedMs);
+        const remainingMs = Math.max(0, totalDurationMs - elapsedMs);
+        const isCompleted = !isPaused && remainingMs <= 0;
+
+        if (isCompleted && !notifiedGoalSessions.has(session.id)) {
+          notifiedGoalSessions.add(session.id);
+          if (Notification.permission === 'granted') {
+            new Notification('⏰ Meta Diaria Cumplida', { body: `${session.full_name} completó su turno de ${totalTargetMinutes/60}h.`, icon: '/favicon.ico' });
+          } else if (Notification.permission === 'default') {
+            Notification.requestPermission();
+          }
+        }
+
+        let bgColorClass = `${pastelBgColors[idx % pastelBgColors.length]} border-carbon/10`;
+        let barColor = 'bg-carbon';
+        if (isPaused) {
+          bgColorClass = 'bg-stone-200/90 border-stone-400 text-stone-800 opacity-90 shadow-sm';
+          barColor = 'bg-stone-500';
+        } else if (isCompleted) {
+          bgColorClass = 'bg-rose-100 goal-reached-glow border-red-400';
+          barColor = 'bg-red-500';
+        }
+
+        const card = document.createElement('div');
+        card.className = `bento-card p-6 rounded-3xl border-2 shadow-md relative flex flex-col justify-between ${bgColorClass}`;
+
+        const isOver = elapsedMs >= totalDurationMs;
+        const hoursLeftStr = isOver ? '00:00:00' : formatTimeMs(remainingMs);
+        const progressPercent = Math.min(100, (elapsedMs / totalDurationMs) * 100).toFixed(1);
+
+        card.innerHTML = `
+          <div>
+            ${isPaused ? `
+            <div class="slide-in mb-3 flex items-center justify-between gap-2 px-3.5 py-2 bg-stone-600 text-white rounded-2xl text-xs font-bold shadow-xs">
+              <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-base">pause_circle</span> Turno en Pausa (Comida / Clase)</span>
+              <span class="text-[11px] bg-stone-700/90 px-2 py-0.5 rounded-lg font-semibold">Pausa ${session.pause_count || 1}/2</span>
+            </div>` : ''}
+
+            ${isCompleted ? `
+            <div class="slide-in mb-3 flex items-center justify-between gap-2 px-3.5 py-2 bg-red-600 text-white rounded-2xl text-xs font-bold shadow-xs">
+              <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-base">emoji_events</span> ¡Meta Cumplida!</span>
+              <span class="text-[11px] bg-red-700/80 px-2 py-0.5 rounded-lg font-semibold">Listo para cerrar</span>
+            </div>` : ''}
+
+            <div class="flex justify-between items-start mb-4">
+              <div class="w-10 h-10 rounded-2xl ${isPaused ? 'bg-stone-300 text-stone-700' : 'bg-white/80 text-carbon'} border border-carbon/10 flex items-center justify-center font-bold text-sm">
+                ${session.full_name.charAt(0)}
+              </div>
+              <span class="px-3 py-1 rounded-full ${isPaused ? 'bg-stone-300 text-stone-800 border-stone-400' : (isCompleted ? 'bg-red-200 text-red-800 border-red-300' : 'bg-white/80 text-carbon/80 border-carbon/10')} text-[11px] font-bold border">
+                ${isPaused ? '⏸️ EN PAUSA' : (isCompleted ? `⏰ ${totalTargetMinutes / 60}H CUMPLIDAS` : `Turno ${totalTargetMinutes / 60}h`)}
+              </span>
+            </div>
+
+            <h4 class="font-serifTitle text-lg font-bold text-carbon">${session.full_name}</h4>
+            <p class="text-xs text-carbon/60 font-medium">Matrícula: ${session.enrollment_id || 'N/A'}</p>
+
+            <div class="my-5 p-4 ${isPaused ? 'bg-stone-100/90 border-stone-300' : 'bg-white/70'} backdrop-blur rounded-2xl border ${isCompleted ? 'border-red-300' : 'border-carbon/10'} text-center">
+              <span class="text-[10px] ${isPaused ? 'text-stone-600' : (isCompleted ? 'text-red-600' : 'text-carbon/60')} font-bold block mb-1 uppercase tracking-wider">
+                ${isPaused ? '⏸️ CRONÓMETRO DETENIDO' : (isCompleted ? '✅ TURNO COMPLETADO' : 'TIEMPO RESTANTE HOY')}
+              </span>
+              <span class="font-mono text-2xl font-bold ${isPaused ? 'text-stone-700' : (isCompleted ? 'text-red-600' : 'text-carbon')}">${hoursLeftStr}</span>
+              <div class="w-full bg-carbon/10 rounded-full h-2 mt-3 overflow-hidden">
+                <div class="${barColor} h-full transition-all" style="width: ${progressPercent}%"></div>
+              </div>
+              ${isPaused ? `<p class="text-[10px] text-stone-500 font-semibold mt-2">Reanuda escaneando el QR en el laboratorio</p>` : ''}
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs text-carbon/70 mb-3 font-semibold">
+              <span>Extras: +${(session.extra_minutes || 0) / 60}H</span>
+              <span>Acumulado: ${session.accumulated_hours}h / ${session.target_hours}h</span>
+            </div>
+
+            ${!isVisualizer ? `
+            ${isPaused ? `
+            <div class="pt-2 border-t border-stone-300 space-y-2">
+              <button onclick="resumeSession(${session.id})" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 shadow-sm">
+                <span class="material-symbols-outlined text-base">play_circle</span> Reanudar Turno
+              </button>
+              <button onclick="cancelSession(${session.id})" class="w-full py-2 bg-stone-400 hover:bg-stone-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                <span class="material-symbols-outlined text-sm">cancel</span> Cancelar Turno
+              </button>
+            </div>
+            ` : `
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-carbon/10">
+              <button onclick="addExtraHours(${session.id}, 60)" class="py-2 bg-white/90 hover:bg-white text-carbon rounded-xl text-xs font-bold border border-carbon/10 transition">+1H Extra</button>
+              <button onclick="addExtraHours(${session.id}, 120)" class="py-2 bg-white/90 hover:bg-white text-carbon rounded-xl text-xs font-bold border border-carbon/10 transition">+2H Extra</button>
+            </div>
+
+            <button onclick="completeSession(${session.id})" class="w-full mt-2 py-2.5 ${isCompleted ? 'bg-red-600 hover:bg-red-700' : 'bg-carbon hover:bg-carbon/90'} text-white rounded-xl text-xs font-bold transition">
+              ${isCompleted ? '✔ Concluir y Acreditar Horas' : 'Concluir Turno'}
+            </button>
+
+            <button onclick="cancelSession(${session.id})" class="w-full mt-2 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs">
+              <span class="material-symbols-outlined text-sm">cancel</span> Cancelar Turno
+            </button>
+            `}
+            ` : ''}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function resumeSession(sessionId) {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/resume`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadDashboardData();
+        } else {
+          alert(data.message || 'No se pudo reanudar el turno');
+        }
+      } catch (e) {
+        alert('Error de conexión al reanudar turno');
+      }
+    }
+
+    function renderGlobalTable() {
+      const activeEl = document.activeElement;
+      if (activeEl && (activeEl.id.startsWith('hours-input-') || activeEl.id.startsWith('goal-input-') || activeEl.id === 'searchGlobalStudents')) {
+        if (activeEl.id !== 'searchGlobalStudents') return;
+      }
+
+      const tbody = document.getElementById('globalTableBody');
+      tbody.innerHTML = '';
+
+      const searchInput = document.getElementById('searchGlobalStudents');
+      const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+      const isVisualizer = currentUser && currentUser.role === 'VISUALIZER';
+
+      const filteredStudents = (dashboardState.allStudents || []).filter(st => {
+        if (!query) return true;
+        return st.full_name.toLowerCase().includes(query) || (st.enrollment_id && st.enrollment_id.toLowerCase().includes(query));
+      });
+
+      filteredStudents.forEach(st => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-crema/60 transition cursor-pointer";
+        const acc = parseFloat(st.accumulated_hours || 0);
+        const target = parseFloat(st.target_hours || 480);
+        const remaining = Math.max(0, target - acc);
+        const percent = Math.min(100, (acc / target) * 100).toFixed(1);
+
+        tr.onclick = (e) => {
+          if (e.target.closest('input') || e.target.closest('button')) return;
+          openStudentDetailModal(st.id);
+        };
+
+        tr.innerHTML = `
+          <td class="py-4 px-6 font-semibold text-carbon text-sm align-middle">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-pastelYellow flex items-center justify-center font-serifTitle font-bold text-xs text-carbon shadow-sm border border-yellow-300">
+                ${st.full_name.charAt(0)}
+              </div>
+              <div>
+                <p class="font-bold text-carbon text-sm leading-snug hover:underline">${st.full_name}</p>
+                <span class="text-[10px] text-carbon/50 font-mono">ID Alumno #${st.id}</span>
+              </div>
+            </div>
+          </td>
+          <td class="py-4 px-6 text-carbon/70 font-mono text-xs font-semibold align-middle">${st.enrollment_id || 'N/A'}</td>
+
+          <td class="py-4 px-6 align-middle whitespace-nowrap">
+            ${getSemaforoBadge(percent)}
+          </td>
+
+          <td class="py-4 px-6 align-middle w-full">
+            <div class="bg-crema/90 border border-carbon/15 p-3 rounded-2xl w-full shadow-sm flex flex-col gap-2.5" onclick="event.stopPropagation()">
+              <div class="flex items-center justify-between gap-2 text-xs flex-wrap">
+                <div class="flex items-center gap-1 bg-white px-2.5 py-1 rounded-xl border border-carbon/10 shadow-2xs">
+                  <span class="text-[10px] text-carbon/50 font-bold uppercase">Lleva:</span>
+                  ${isVisualizer ? `<span class="font-mono font-bold text-xs text-carbon px-1">${acc}</span>` : `
+                    <input type="number" step="0.5" id="hours-input-${st.id}" value="${acc}"
+                      onkeydown="if(event.key==='Enter') updateStudentHours(${st.id})"
+                      class="w-16 text-center font-mono font-bold text-xs text-carbon focus:bg-amber-100/60 rounded px-1 focus:outline-none">
+                    <button onclick="updateStudentHours(${st.id})" class="text-carbon/60 hover:text-emerald-700 transition p-1" title="Guardar horas acumuladas">
+                      <span class="material-symbols-outlined text-sm">save</span>
+                    </button>
+                  `}
+                  <span class="text-[10px] text-carbon/50 font-bold">hrs</span>
+                </div>
+
+                <div class="flex items-center gap-1 bg-white px-2.5 py-1 rounded-xl border border-carbon/10 shadow-2xs">
+                  <span class="text-[10px] text-carbon/50 font-bold uppercase">Meta:</span>
+                  ${isVisualizer ? `<span class="font-mono font-bold text-xs text-carbon px-1">${target}</span>` : `
+                    <input type="number" id="goal-input-${st.id}" value="${target}"
+                      onkeydown="if(event.key==='Enter') updateStudentGoal(${st.id})"
+                      class="w-16 text-center font-mono font-bold text-xs text-carbon focus:bg-amber-100/60 rounded px-1 focus:outline-none">
+                    <button onclick="updateStudentGoal(${st.id})" class="text-carbon/60 hover:text-emerald-700 transition p-1" title="Guardar meta global">
+                      <span class="material-symbols-outlined text-sm">save</span>
+                    </button>
+                  `}
+                  <span class="text-[10px] text-carbon/50 font-bold">h</span>
+                </div>
+
+                <span class="px-2.5 py-1 rounded-xl border ${remaining === 0 ? 'bg-emerald-100 text-emerald-950 border-emerald-300 font-bold' : 'bg-amber-100 text-amber-950 border-amber-300 font-bold'} font-mono text-[11px] shadow-2xs">
+                  ${remaining === 0 ? '¡100% Completo!' : `Faltan ${remaining}h`}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <div class="flex-1 bg-carbon/10 h-3 rounded-full overflow-hidden p-0.5 border border-carbon/5">
+                  <div class="bg-carbon h-full transition-all duration-500 rounded-full" style="width: ${percent}%"></div>
+                </div>
+                <span class="font-mono text-xs font-bold text-carbon min-w-[42px] text-right">${percent}%</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="py-4 px-6 text-right align-middle" onclick="event.stopPropagation()">
+            ${isVisualizer ? `<span class="text-[11px] text-carbon/40 font-bold italic">Solo Lectura</span>` : `
+              <div class="flex items-center justify-end gap-2">
+                <button onclick="openPermissionModal(${st.id}, '${st.full_name}')" class="px-3 py-1.5 bg-pastelPurple/60 border border-purple-300 text-purple-950 rounded-xl text-xs font-bold hover:bg-purple-200 transition shadow-sm">+ Justificante</button>
+                <button onclick="deleteStudent(${st.id}, '${st.full_name}')" class="px-3 py-1.5 bg-pastelPink border border-pink-300 text-pink-950 rounded-xl text-xs font-bold hover:bg-pink-200 transition shadow-sm">Eliminar</button>
+              </div>
+            `}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderAnalytics() {
+      const students = dashboardState.allStudents || [];
+      const totalCount = students.length;
+      let totalHours = 0;
+      let nearCompletion = 0;
+      let completedCount = 0;
+      let inProgressCount = 0;
+      let notStartedCount = 0;
+
+      let r0_100 = 0, r101_250 = 0, r251_400 = 0, r401_plus = 0;
+
+      students.forEach(st => {
+        const acc = parseFloat(st.accumulated_hours || 0);
+        const target = parseFloat(st.target_hours || 480);
+        totalHours += acc;
+        const pct = (acc / target) * 100;
+
+        if (pct >= 100) completedCount++;
+        else if (pct > 0) inProgressCount++;
+        else notStartedCount++;
+
+        if (pct >= 90 && pct < 100) nearCompletion++;
+
+        if (acc <= 100) r0_100++;
+        else if (acc <= 250) r101_250++;
+        else if (acc <= 400) r251_400++;
+        else r401_plus++;
+      });
+
+      const avgHours = totalCount ? (totalHours / totalCount).toFixed(1) : 0;
+
+      document.getElementById('kpiTotalStudents').innerText = totalCount;
+      document.getElementById('kpiTotalHours').innerText = `${totalHours.toFixed(1)} hrs`;
+      document.getElementById('kpiAvgHours').innerText = `${avgHours} hrs`;
+      document.getElementById('kpiNearCompletion').innerText = nearCompletion;
+
+      if (typeof Chart === 'undefined') return;
+
+      const ctxDonut = document.getElementById('statusDonutChart')?.getContext('2d');
+      if (ctxDonut) {
+        if (statusDonutInstance) statusDonutInstance.destroy();
+        statusDonutInstance = new Chart(ctxDonut, {
+          type: 'doughnut',
+          data: {
+            labels: ['Meta Alcanzada (100%)', 'En Curso (1-99%)', 'Sin Iniciar (0%)'],
+            datasets: [{
+              data: [completedCount, inProgressCount, notStartedCount],
+              backgroundColor: ['#BBF7D0', '#DDD6FE', '#FEF08A']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      const ctxBar = document.getElementById('hoursBarChart')?.getContext('2d');
+      if (ctxBar) {
+        if (hoursBarInstance) hoursBarInstance.destroy();
+        hoursBarInstance = new Chart(ctxBar, {
+          type: 'bar',
+          data: {
+            labels: ['0-100h', '101-250h', '251-400h', '401h+'],
+            datasets: [{
+              label: 'Cantidad de Alumnos',
+              data: [r0_100, r101_250, r251_400, r401_plus],
+              backgroundColor: '#18181B',
+              borderRadius: 8
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+    }
+
+    async function loadAuditLogs() {
+      try {
+        const res = await fetch('/api/admin/audit-logs', { headers: { 'Authorization': `Bearer ${token}` } });
+        const data = await res.json();
+        const tbody = document.getElementById('auditTableBody');
+        tbody.innerHTML = '';
+
+        (data.logs || []).forEach(log => {
+          const tr = document.createElement('tr');
+          const dateStr = new Date(log.created_at).toLocaleString('es-MX');
+          tr.innerHTML = `
+            <td class="py-3 px-6 text-xs text-carbon/60 font-mono">${dateStr}</td>
+            <td class="py-3 px-6 font-bold text-xs text-carbon">${log.user_name} <span class="text-[10px] text-carbon/40">(${log.user_role})</span></td>
+            <td class="py-3 px-6"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-carbon/10 text-carbon">${log.action}</span></td>
+            <td class="py-3 px-6 text-xs text-carbon/80">${log.details}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch(e) {}
+    }
+
+    function exportCSV() {
+      const students = dashboardState.allStudents || [];
+      if (students.length === 0) return alert('No hay alumnos para exportar');
+
+      let csv = '\uFEFFAlumno,Matrícula,Horas Acumuladas,Meta Global,Horas Faltantes,Porcentaje,Estatus\n';
+      students.forEach(s => {
+        const acc = s.accumulated_hours || 0;
+        const target = s.target_hours || 480;
+        const rem = Math.max(0, target - acc);
+        const pct = ((acc / target) * 100).toFixed(1);
+        const status = acc >= target ? 'Concluido' : 'En Curso';
+        csv += `"${s.full_name}","${s.enrollment_id || ''}",${acc},${target},${rem},${pct}%,${status}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `Reporte_Servicio_Social_${new Date().toISOString().slice(0,10)}.csv`;
+      link.click();
+    }
+
+    function printReportPDF() {
+      const students = dashboardState.allStudents || [];
+      let rowsHtml = '';
+      students.forEach(s => {
+        const acc = s.accumulated_hours || 0;
+        const target = s.target_hours || 480;
+        const rem = Math.max(0, target - acc);
+        const pct = ((acc / target) * 100).toFixed(1);
+        rowsHtml += `<tr>
+          <td style="padding:8px;border:1px solid #ccc;">${s.full_name}</td>
+          <td style="padding:8px;border:1px solid #ccc;">${s.enrollment_id || 'N/A'}</td>
+          <td style="padding:8px;border:1px solid #ccc;text-align:center;">${acc} hrs</td>
+          <td style="padding:8px;border:1px solid #ccc;text-align:center;">${target} hrs</td>
+          <td style="padding:8px;border:1px solid #ccc;text-align:center;">${rem} hrs</td>
+          <td style="padding:8px;border:1px solid #ccc;text-align:center;">${pct}%</td>
+        </tr>`;
+      });
+
+      const win = window.open('', '_blank');
+      win.document.write(`
+        <html>
+        <head>
+          <title>Reporte Oficial de Asistencia - Servicio Social</title>
+          <style>
+            body { font-family: sans-serif; margin: 30px; }
+            h1 { font-size: 20px; text-align: center; margin-bottom: 5px; }
+            p { font-size: 12px; text-align: center; color: #555; margin-top: 0; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
+            th { background: #f0f0f0; padding: 8px; border: 1px solid #ccc; }
+            .footer { margin-top: 50px; display: flex; justify-content: space-around; font-size: 12px; text-align: center; }
+            .sig { border-top: 1px solid #000; width: 200px; padding-top: 5px; }
+          </style>
+        </head>
+        <body>
+          <h1>REPORTE GENERAL DE CUMPLIMIENTO - SERVICIO SOCIAL</h1>
+          <p>Fecha de emisión: ${new Date().toLocaleDateString('es-MX')} | Control Social RBAC</p>
+          <table>
+            <thead>
+              <tr><th>Alumno</th><th>Matrícula</th><th>Acumulado</th><th>Meta</th><th>Faltante</th><th>% Completo</th></tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div class="footer">
+            <div class="sig">Firma Coordinador</div>
+            <div class="sig">Firma Administrador</div>
+          </div>
+        </body>
+        </html>
+      `);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { win.print(); }, 500);
+    }
+
+    function openPermissionModal(id, name) {
+      document.getElementById('permStudentId').value = id;
+      document.getElementById('permStudentName').value = name;
+      document.getElementById('permHours').value = 4;
+      document.getElementById('permReason').value = '';
+      document.getElementById('permissionModal').classList.remove('hidden');
+    }
+
+    function closePermissionModal() {
+      document.getElementById('permissionModal').classList.add('hidden');
+    }
+
+    async function handlePermissionSubmit(e) {
+      e.preventDefault();
+      const id = document.getElementById('permStudentId').value;
+      const hoursGranted = document.getElementById('permHours').value;
+      const reason = document.getElementById('permReason').value;
+
+      const res = await fetch(`/api/students/${id}/permissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ hoursGranted, reason })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        closePermissionModal();
+        loadDashboardData();
+      }
+    }
+
+    function openManualStudentModal() { document.getElementById('manualStudentModal').classList.remove('hidden'); }
+    function closeManualStudentModal() { document.getElementById('manualStudentModal').classList.add('hidden'); }
+
+    async function handleManualStudentSubmit(e) {
+      e.preventDefault();
+      const fullName = document.getElementById('manualFullName').value;
+      const enrollmentId = document.getElementById('manualEnrollment').value;
+      const targetHours = document.getElementById('manualTargetHours').value;
+
+      const res = await fetch('/api/students', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ fullName, enrollmentId, targetHours })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        closeManualStudentModal();
+        e.target.reset();
+        loadDashboardData();
+      }
+    }
+
+    async function loadSystemUsers() {
+      const res = await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${token}` } });
+      const data = await res.json();
+      if (!data.success) return;
+
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = '';
+
+      data.users.forEach(u => {
+        const tr = document.createElement('tr');
+        let roleBadge = 'bg-pastelGreen text-emerald-950';
+        let roleTitle = 'Operador (🛠️)';
+        if (u.role === 'ADMIN') {
+          roleBadge = 'bg-pastelYellow text-yellow-950';
+          roleTitle = 'Admin General (👑)';
+        } else if (u.role === 'VISUALIZER') {
+          roleBadge = 'bg-pastelPurple text-purple-950';
+          roleTitle = 'Visualizador (👁️)';
+        }
+
+        const pwd = u.plain_password || '••••••••';
+        tr.innerHTML = `
+          <td class="py-4 px-6 font-bold text-carbon font-mono text-xs">${u.username}</td>
+          <td class="py-4 px-6 font-semibold text-carbon">${u.full_name}</td>
+          <td class="py-4 px-6"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${roleBadge}">${roleTitle}</span></td>
+          <td class="py-4 px-6">
+            <div class="inline-flex items-center gap-2 bg-crema px-3 py-1.5 rounded-xl border border-carbon/10 shadow-2xs">
+              <span id="pwd-text-${u.id}" class="font-mono text-xs font-bold text-carbon tracking-wider select-all">••••••••</span>
+              <button type="button" onclick="togglePasswordView(${u.id}, '${pwd.replace(/'/g, "\\'")}')" class="text-carbon/60 hover:text-carbon transition text-xs flex items-center justify-center p-0.5" title="Ver / Ocultar">
+                <span id="pwd-icon-${u.id}" class="material-symbols-outlined text-base">visibility</span>
+              </button>
+              <button type="button" onclick="copyPasswordToClipboard('${pwd.replace(/'/g, "\\'")}')" class="text-carbon/40 hover:text-carbon transition text-xs flex items-center justify-center p-0.5" title="Copiar">
+                <span class="material-symbols-outlined text-base">content_copy</span>
+              </button>
+            </div>
+          </td>
+          <td class="py-4 px-6 text-right">
+            ${u.id === currentUser.id ? '<span class="text-xs italic text-carbon/50">En sesión</span>' : `<button onclick="deleteUserAccount(${u.id}, '${u.username}')" class="px-3 py-1 bg-pastelPink text-pink-950 rounded-xl text-xs font-bold hover:bg-pink-200 transition">Eliminar</button>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function togglePasswordView(id, rawPassword) {
+      const textEl = document.getElementById(`pwd-text-${id}`);
+      const iconEl = document.getElementById(`pwd-icon-${id}`);
+      if (!textEl || !iconEl) return;
+      if (textEl.innerText === '••••••••') {
+        textEl.innerText = rawPassword;
+        iconEl.innerText = 'visibility_off';
+      } else {
+        textEl.innerText = '••••••••';
+        iconEl.innerText = 'visibility';
+      }
+    }
+
+    function copyPasswordToClipboard(pwd) {
+      if (!pwd) return;
+      navigator.clipboard.writeText(pwd).then(() => {
+        alert('Contraseña copiada al portapapeles');
+      }).catch(() => {});
+    }
+
+    async function handleCreateUser(e) {
+      e.preventDefault();
+      const fullName = document.getElementById('newFullName').value;
+      const username = document.getElementById('newUsername').value;
+      const password = document.getElementById('newPassword').value;
+      const role = document.getElementById('newRole').value;
+
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ fullName, username, password, role })
+      });
+      const data = await res.json();
+      if (data.success) { e.target.reset(); loadSystemUsers(); }
+    }
+
+    async function deleteUserAccount(id, name) {
+      await fetch(`/api/admin/users/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+      loadSystemUsers();
+    }
+
+    function formatTimeMs(ms) {
+      const totalSecs = Math.floor(ms / 1000);
+      const hrs = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+      const secs = String(totalSecs % 60).padStart(2, '0');
+      return `${hrs}:${mins}:${secs}`;
+    }
+
+    async function addExtraHours(id, extraMinutes) {
+      await fetch(`/api/sessions/${id}/extra-hours`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ extraMinutes }) });
+      loadDashboardData();
+    }
+
+    async function approveOvertime(id) {
+      await fetch(`/api/sessions/${id}/approve-overtime`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      loadDashboardData();
+    }
+
+    async function cutOvertime(id) {
+      await fetch(`/api/sessions/${id}/cut-overtime`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      loadDashboardData();
+    }
+
+    async function completeSession(id) {
+      await fetch(`/api/sessions/${id}/complete`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      loadDashboardData();
+    }
+
+    async function cancelSession(id) {
+      if (!confirm('¿Estás seguro de cancelar este turno? Las horas/minutos transcurridos hoy NO se acreditarán al alumno.')) return;
+      await fetch(`/api/sessions/${id}/cancel`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+      loadDashboardData();
+    }
+
+    async function updateStudentGoal(id) {
+      const inputEl = document.getElementById(`goal-input-${id}`);
+      if (inputEl) inputEl.blur();
+      const targetHours = inputEl ? inputEl.value : 480;
+      await fetch(`/api/students/${id}/goal`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ targetHours }) });
+      loadDashboardData();
+    }
+
+    async function updateStudentHours(id) {
+      const inputEl = document.getElementById(`hours-input-${id}`);
+      if (inputEl) inputEl.blur();
+      const accumulatedHours = inputEl ? inputEl.value : 0;
+      await fetch(`/api/students/${id}/hours`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ accumulatedHours })
+      });
+      loadDashboardData();
+    }
+
+    async function deleteStudent(id, name) {
+      await fetch(`/api/students/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+      loadDashboardData();
+    }
+
+    function openChangePasswordModal() { document.getElementById('passwordModal').classList.remove('hidden'); }
+    function closeChangePasswordModal() { document.getElementById('passwordModal').classList.add('hidden'); }
+
+    async function handleChangePassword(e) {
+      e.preventDefault();
+      const oldPassword = document.getElementById('oldPassword').value;
+      const newPassword = document.getElementById('newPasswordInput').value;
+
+      const res = await fetch('/api/auth/change-password', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ oldPassword, newPassword }) });
+      const data = await res.json();
+      if (data.success) { closeChangePasswordModal(); e.target.reset(); }
+    }
+
+    let currentDetailStudentId = null;
+
+    function openStudentDetailModal(studentId) {
+      const student = dashboardState.allStudents.find(s => s.id === studentId);
+      if (!student) return;
+
+      const isVisualizer = currentUser && currentUser.role === 'VISUALIZER';
+
+      currentDetailStudentId = studentId;
+      document.getElementById('detailStudentId').value = student.id;
+
+      const nameInput = document.getElementById('editStudentFullName');
+      const enrollInput = document.getElementById('editStudentEnrollment');
+      nameInput.value = student.full_name;
+      enrollInput.value = student.enrollment_id || '';
+
+      if (isVisualizer) {
+        nameInput.readOnly = true;
+        enrollInput.readOnly = true;
+        document.querySelectorAll('#detailTabInfo button[type="submit"]').forEach(btn => btn.classList.add('hidden'));
+        document.getElementById('detailTabBtnInfo').innerText = 'ℹ️ Info General';
+      } else {
+        nameInput.readOnly = false;
+        enrollInput.readOnly = false;
+        document.querySelectorAll('#detailTabInfo button[type="submit"]').forEach(btn => btn.classList.remove('hidden'));
+        document.getElementById('detailTabBtnInfo').innerText = '📝 Editar Info';
+      }
+
+      document.getElementById('detailStudentAvatar').innerText = student.full_name.charAt(0);
+      document.getElementById('detailStudentTitle').innerText = student.full_name;
+      document.getElementById('detailStudentSubtitle').innerText = `Matrícula: ${student.enrollment_id || 'N/A'}`;
+
+      const acc = parseFloat(student.accumulated_hours || 0);
+      const target = parseFloat(student.target_hours || 480);
+      const rem = Math.max(0, target - acc);
+      const pct = Math.min(100, (acc / target) * 100).toFixed(1);
+
+      document.getElementById('detailSemaforoBadge').innerHTML = getSemaforoBadge(pct);
+      document.getElementById('detailPercentText').innerText = `${pct}%`;
+      document.getElementById('detailAccHours').innerText = acc;
+      document.getElementById('detailTargetHours').innerText = target;
+      document.getElementById('detailProgressBar').style.width = `${pct}%`;
+      document.getElementById('detailRemainingText').innerText = rem === 0 ? '¡100% Completo!' : `Faltan ${rem} hrs`;
+      document.getElementById('detailStatusTag').innerText = acc >= target ? 'Concluido' : 'En Curso';
+
+      switchDetailTab('info');
+      document.getElementById('studentDetailModal').classList.remove('hidden');
+
+      loadStudentHistory(studentId);
+    }
+
+    function closeStudentDetailModal() {
+      document.getElementById('studentDetailModal').classList.add('hidden');
+      currentDetailStudentId = null;
+    }
+
+    function switchDetailTab(tab) {
+      ['info', 'history', 'progress'].forEach(t => {
+        const el = document.getElementById(`detailTab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const btn = document.getElementById(`detailTabBtn${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        if (el) el.classList.add('hidden');
+        if (btn) {
+          btn.className = "py-3 px-4 text-xs font-bold text-carbon/60 hover:text-carbon";
+        }
+      });
+
+      if (tab === 'info') {
+        document.getElementById('detailTabInfo').classList.remove('hidden');
+        document.getElementById('detailTabBtnInfo').className = "py-3 px-4 text-xs font-bold border-b-2 border-carbon text-carbon";
+      } else if (tab === 'history') {
+        document.getElementById('detailTabHistory').classList.remove('hidden');
+        document.getElementById('detailTabBtnHistory').className = "py-3 px-4 text-xs font-bold border-b-2 border-carbon text-carbon";
+      } else if (tab === 'progress') {
+        document.getElementById('detailTabProgress').classList.remove('hidden');
+        document.getElementById('detailTabBtnProgress').className = "py-3 px-4 text-xs font-bold border-b-2 border-carbon text-carbon";
+      }
+    }
+
+    async function handleSaveStudentInfo(e) {
+      e.preventDefault();
+      const id = document.getElementById('detailStudentId').value;
+      const fullName = document.getElementById('editStudentFullName').value;
+      const enrollmentId = document.getElementById('editStudentEnrollment').value;
+
+      try {
+        const res = await fetch(`/api/students/${id}/info`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ fullName, enrollmentId })
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeStudentDetailModal();
+          loadDashboardData();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function loadStudentHistory(studentId) {
+      const loadingEl = document.getElementById('historyLoading');
+      const containerEl = document.getElementById('historyContainer');
+      const tbody = document.getElementById('historyTableBody');
+      const emptyEl = document.getElementById('emptyHistory');
+
+      loadingEl.classList.remove('hidden');
+      containerEl.classList.add('hidden');
+
+      try {
+        const res = await fetch(`/api/students/${studentId}/sessions`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        loadingEl.classList.add('hidden');
+        containerEl.classList.remove('hidden');
+
+        const sessions = data.sessions || [];
+        document.getElementById('detailTotalSessions').innerText = sessions.filter(s => s.status === 'COMPLETED').length;
+
+        if (sessions.length === 0) {
+          emptyEl.classList.remove('hidden');
+          tbody.innerHTML = '';
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        tbody.innerHTML = '';
+
+        sessions.forEach(s => {
+          const tr = document.createElement('tr');
+          const dateStr = new Date(s.start_time || s.created_at).toLocaleDateString('es-MX', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+          const durationHours = ((s.target_minutes + (s.extra_minutes || 0)) / 60).toFixed(1);
+          const creditedHours = s.hours_credited ? `${s.hours_credited} hrs` : '---';
+          const statusBadge = s.status === 'COMPLETED' 
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Completada</span>'
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${s.status}</span>`;
+
+          tr.innerHTML = `
+            <td class="py-2 px-3 font-mono text-[11px] text-carbon/70">${dateStr}</td>
+            <td class="py-2 px-3 text-carbon font-semibold">${durationHours} hrs</td>
+            <td class="py-2 px-3 text-emerald-700 font-bold">${creditedHours}</td>
+            <td class="py-2 px-3">${statusBadge}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        loadingEl.innerText = "Error al cargar historial";
+      }
+    }
+
+    function logout() { localStorage.removeItem('session_token'); window.location.href = '/login.html'; }
+
+    initAuth();
+    setInterval(() => { if (currentTab === 'daily') renderDailyGrid(); }, 1000);
+  </script>
+</body>
+</html>

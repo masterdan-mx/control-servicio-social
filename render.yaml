@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: control-servicio-social
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: SUPABASE_URL
+        value: https://nlejhyxbraisxkqunxld.supabase.co
+      - key: SUPABASE_ANON_KEY
+        value: sb_publishable_UAwxRqjiR40ae3v0tH30hg_eXP0JPjm
+      - key: SUPABASE_SECRET_KEY
+        sync: false

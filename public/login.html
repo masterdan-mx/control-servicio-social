@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Multi-usuario - Control Servicio Social</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            crema: '#F7F4EB',
+            carbon: '#18181B',
+            pastelYellow: '#FEF08A',
+            pastelPink: '#FBCFE8',
+            pastelGreen: '#BBF7D0',
+            pastelPurple: '#DDD6FE',
+          },
+          fontFamily: {
+            geist: ['Geist', 'sans-serif'],
+            serifTitle: ['Libre Caslon Text', 'serif']
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-crema text-carbon font-geist min-h-screen flex items-center justify-center p-6">
+
+  <div class="max-w-md w-full">
+    <!-- Main Bento Card Login -->
+    <div class="bg-white rounded-3xl p-8 border border-carbon/10 shadow-xl relative overflow-hidden">
+      
+      <!-- Top Decorative Badge -->
+      <div class="flex justify-between items-center mb-6">
+        <div class="w-12 h-12 bg-pastelYellow rounded-2xl flex items-center justify-center font-serifTitle font-bold text-xl text-carbon border border-yellow-300 shadow-sm">
+          SS
+        </div>
+        <span class="px-3 py-1 bg-pastelPurple/50 border border-purple-200 rounded-full text-xs font-bold text-carbon">
+          RBAC Multi-usuario
+        </span>
+      </div>
+
+      <h1 class="font-serifTitle text-2xl font-bold tracking-tight text-carbon">Iniciar Sesión</h1>
+      <p class="text-xs text-carbon/60 mt-1 mb-6">Acceso a la plataforma de Control de Servicio Social</p>
+
+      <!-- Alert Box -->
+      <div id="alertBox" class="hidden mb-4 p-4 rounded-2xl border text-xs font-semibold flex items-center gap-2">
+        <span class="material-symbols-outlined text-lg">info</span>
+        <span id="alertText"></span>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-carbon/70 mb-1">USUARIO</label>
+          <div class="relative">
+            <input type="text" id="usernameInput" required placeholder="Ej: admin u operador1"
+              class="w-full px-4 py-3 bg-crema border border-carbon/15 rounded-xl text-sm font-semibold text-carbon focus:ring-2 focus:ring-carbon focus:outline-none">
+            <span class="absolute right-3 top-3 material-symbols-outlined text-carbon/40 text-lg">person</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-carbon/70 mb-1">CONTRASEÑA</label>
+          <div class="relative">
+            <input type="password" id="passwordInput" required placeholder="••••••••"
+              class="w-full px-4 py-3 bg-crema border border-carbon/15 rounded-xl text-sm font-semibold text-carbon focus:ring-2 focus:ring-carbon focus:outline-none">
+            <span class="absolute right-3 top-3 material-symbols-outlined text-carbon/40 text-lg">lock</span>
+          </div>
+        </div>
+
+        <button type="submit" id="submitBtn"
+          class="w-full py-3.5 bg-carbon text-white rounded-xl font-bold text-sm shadow-md hover:bg-carbon/90 transition flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-lg">login</span>
+          Ingresar al Sistema
+        </button>
+      </form>
+
+
+
+    </div>
+
+    <!-- Footer -->
+    <div class="text-center text-xs text-carbon/40 mt-6">
+      Sistema de Control de Servicio Social • Bento UI RBAC
+    </div>
+  </div>
+
+  <script>
+
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('usernameInput').value;
+      const password = document.getElementById('passwordInput').value;
+      const alertBox = document.getElementById('alertBox');
+      const alertText = document.getElementById('alertText');
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+
+        const data = await res.json();
+
+        if (!data.success) {
+          alertBox.className = "mb-4 p-4 rounded-2xl border text-xs font-semibold flex items-center gap-2 bg-pastelPink text-pink-950 border-pink-300";
+          alertText.innerText = data.message;
+          return;
+        }
+
+        // Guardar token y redirigir
+        localStorage.setItem('session_token', data.token);
+        localStorage.setItem('user_info', JSON.stringify(data.user));
+
+        alertBox.className = "mb-4 p-4 rounded-2xl border text-xs font-semibold flex items-center gap-2 bg-pastelGreen text-emerald-950 border-emerald-300";
+        alertText.innerText = data.message;
+
+        setTimeout(() => {
+          window.location.href = '/dashboard.html';
+        }, 800);
+
+      } catch (err) {
+        alertBox.className = "mb-4 p-4 rounded-2xl border text-xs font-semibold flex items-center gap-2 bg-pastelPink text-pink-950 border-pink-300";
+        alertText.innerText = "Error de conexión con el servidor";
+      }
+    }
+  </script>
+</body>
+</html>
